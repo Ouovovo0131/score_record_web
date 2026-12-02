@@ -1537,6 +1537,29 @@ a {
   padding: 0.65rem 0;
 }
 
+@media (max-width: 900px) {
+  .english-trend-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .english-trend-controls {
+    width: 100%;
+    min-width: 0;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .english-period-tabs {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}
+
 @media (max-width: 760px) {
   .dashboard-nav-inner {
     width: calc(100% - 32px);
