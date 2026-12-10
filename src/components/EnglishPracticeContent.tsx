@@ -49,7 +49,13 @@ function SummaryMetric({
   );
 }
 
-export default function EnglishPracticeContent({ onRecordsChanged }: { onRecordsChanged: () => void }) {
+export default function EnglishPracticeContent({
+  onRecordsChanged,
+  recordsRevision,
+}: {
+  onRecordsChanged: () => void;
+  recordsRevision: number;
+}) {
   const { user } = useAuth();
   const [records, setRecords] = useState<EnglishRecordDTO[]>([]);
   const [goal, setGoal] = useState<GoalDTO | null>(null);
@@ -76,6 +82,14 @@ export default function EnglishPracticeContent({ onRecordsChanged }: { onRecords
       .catch(() => setStatus({ text: "讀取英文資料失敗，請稍後再試。", type: "error" }))
       .finally(() => setLoading(false));
   }, [user]);
+
+  useEffect(() => {
+    if (recordsRevision === 0) return;
+    authFetch(user, "/api/english-records")
+      .then((response) => response.ok ? response.json() : Promise.reject(new Error("load failed")))
+      .then((data) => setRecords(data))
+      .catch(() => setStatus({ text: "讀取英文資料失敗，請稍後再試。", type: "error" }));
+  }, [user, recordsRevision]);
 
   async function refresh() {
     const data = await authFetch(user, "/api/english-records").then((r) => (r.ok ? r.json() : Promise.reject(new Error("load failed"))));
@@ -286,7 +300,7 @@ export default function EnglishPracticeContent({ onRecordsChanged }: { onRecords
           onClick={() => setShowModal(true)}
           className="border border-ink bg-ink px-5 py-2.5 font-bold text-white"
         >
-          ＋ 新增英文成績
+          ＋ 新增練習紀錄
         </button>
       </div>
 
