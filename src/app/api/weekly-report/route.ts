@@ -48,11 +48,11 @@ export async function GET(request: NextRequest) {
       select: { minutes: true, subject: true },
     }),
     prisma.englishRecord.findMany({
-      where: { userEmail, practiceDate: { gte: currentStart, lt: tomorrow } },
+      where: { userEmail, subject: "english", practiceDate: { gte: currentStart, lt: tomorrow } },
       select: { practiceType: true, totalScore: true },
     }),
     prisma.englishRecord.findMany({
-      where: { userEmail, practiceDate: { gte: previousStart, lt: previousEnd } },
+      where: { userEmail, subject: "english", practiceDate: { gte: previousStart, lt: previousEnd } },
       select: { practiceType: true, totalScore: true },
     }),
     prisma.englishQuestion.findMany({

@@ -1,0 +1,165 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import EnglishPracticeContent from "@/components/EnglishPracticeContent";
+import RequireAuth from "@/components/RequireAuth";
+import { useAuth } from "@/context/AuthContext";
+import { authFetch } from "@/lib/auth-fetch";
+import { ENGLISH_PRACTICE_TYPES, formatScore } from "@/lib/data";
+import { filterPracticeRecords, type PracticePeriod } from "@/lib/practice";
+
+const SUBJECTS = [
+  { key: "all", label: "全部" },
+  { key: "english", label: "英文" },
+  { key: "math", label: "數A" },
+  { key: "science", label: "自然" },
+] as const;
+type Subject = (typeof SUBJECTS)[number]["key"];
+
+type PracticeRecord = {
+  id: string;
+  subject: string;
+  practiceDate: string;
+  practiceType: string;
+  practiceName: string;
+  totalScore: number | null;
+  questionsAttempted: number | null;
+  questionsCorrect: number | null;
+  durationMinutes: number | null;
+  isCompleted: boolean | null;
+  remainingQuestions: number | null;
+  isCorrected: boolean | null;
+};
+
+function isSubject(value: string | null): value is Subject {
+  return SUBJECTS.some((subject) => subject.key === value);
+}
+
+function PracticeContent() {
+  const { user } = useAuth();
+  const [subject, setSubject] = useState<Subject>("all");
+  const [period, setPeriod] = useState<PracticePeriod>("all");
+  const [result, setResult] = useState<{ userId: string | null; records: PracticeRecord[]; error: string } | null>(null);
+  const [storageError, setStorageError] = useState(false);
+  const [limit, setLimit] = useState(10);
+  const [revision, setRevision] = useState(0);
+  const onRecordsChanged = useCallback(() => setRevision((value) => value + 1), []);
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      try {
+        const saved = localStorage.getItem(`practice-subject:${user?.uid}`);
+        if (active) {
+          setSubject(isSubject(saved) ? saved : "all");
+          setStorageError(false);
+        }
+      } catch {
+        if (active) setStorageError(true);
+      }
+    });
+    return () => { active = false; };
+  }, [user?.uid]);
+
+  useEffect(() => {
+    let active = true;
+    authFetch(user, "/api/practice-records")
+      .then((response) => response.ok ? response.json() : Promise.reject(new Error("load failed")))
+      .then((data: PracticeRecord[]) => {
+        if (active) setResult({ userId: user?.uid ?? null, records: data, error: "" });
+      })
+      .catch(() => {
+        if (active) setResult({ userId: user?.uid ?? null, records: [], error: "練習紀錄載入失敗，請重新整理後再試。" });
+      });
+    return () => { active = false; };
+  }, [user, revision]);
+
+  function selectSubject(next: Subject) {
+    setSubject(next);
+    setLimit(10);
+    try {
+      localStorage.setItem(`practice-subject:${user?.uid}`, next);
+      setStorageError(false);
+    } catch {
+      setStorageError(true);
+    }
+  }
+
+  const loaded = result !== null && result.userId === user?.uid;
+  const error = loaded ? result.error : "";
+  const visible = filterPracticeRecords(loaded ? result.records : [], subject, period, new Date());
+
+  return (
+    <>
+      <div className="mobile-page practice-page">
+        <header className="mobile-page-header">
+          <h1>練習紀錄</h1>
+          <p className="text-muted">依科目查看練習，保留原有英文分析與紀錄。</p>
+        </header>
+        <div className="practice-subject-tabs" role="group" aria-label="篩選科目">
+          {SUBJECTS.map((item) => (
+            <button key={item.key} type="button" aria-pressed={subject === item.key} onClick={() => selectSubject(item.key)}>
+              {item.label}
+            </button>
+          ))}
+        </div>
+        {storageError && <p className="dashboard-inline-error" role="status">無法記住科目選擇，請確認瀏覽器儲存設定。</p>}
+        <div className="practice-list-heading">
+          <h2>練習清單</h2>
+          <label>日期
+            <select value={period} onChange={(event) => { setPeriod(event.target.value as PracticePeriod); setLimit(10); }}>
+              <option value="all">全部時間</option>
+              <option value="7">近 7 天</option>
+              <option value="30">近 30 天</option>
+            </select>
+          </label>
+        </div>
+        {error && <p className="dashboard-inline-error" role="alert">{error}</p>}
+        {!loaded ? <p className="score-empty-state">載入中…</p> : !error && (
+          visible.length === 0 ? <p className="score-empty-state">此範圍沒有練習紀錄。</p> : (
+            <>
+              <p className="practice-count">{visible.length} 筆紀錄</p>
+              <div className="practice-cards">
+                {visible.slice(0, limit).map((record) => {
+                  const label = SUBJECTS.find((item) => item.key === record.subject)?.label ?? record.subject;
+                  const type = record.subject === "english"
+                    ? ENGLISH_PRACTICE_TYPES.find((item) => item.key === record.practiceType)?.label ?? record.practiceType
+                    : record.practiceType;
+                  return (
+                    <article key={record.id} className="practice-card">
+                      <div className="practice-card-heading">
+                        <span className={`practice-subject-badge practice-subject-${record.subject}`}>{label}</span>
+                        <time dateTime={record.practiceDate}>{record.practiceDate}</time>
+                        {record.isCorrected === false && <span className="practice-correction-pending">未訂正</span>}
+                        {record.isCorrected === true && <span className="practice-corrected">已訂正</span>}
+                      </div>
+                      <h3>{record.practiceName || type || "未填來源"}</h3>
+                      {record.practiceName && type && <p>{type}</p>}
+                      <div className="practice-card-meta">
+                        {record.totalScore !== null && <span className="num-display">{formatScore(record.totalScore)} 分</span>}
+                        {record.questionsAttempted !== null && record.questionsCorrect !== null && (
+                          <span>{record.questionsCorrect} / {record.questionsAttempted} 題{record.questionsAttempted > 0 ? `（${formatScore(record.questionsCorrect / record.questionsAttempted * 100)}%）` : ""}</span>
+                        )}
+                        {record.durationMinutes !== null && <span>{record.durationMinutes} 分鐘</span>}
+                        {record.isCompleted !== null && <span>{record.isCompleted ? "已完成" : `未完成${record.remainingQuestions !== null ? `（剩 ${record.remainingQuestions} 題）` : ""}`}</span>}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+              {visible.length > limit && <button className="practice-more" type="button" onClick={() => setLimit((value) => value + 10)}>顯示更多</button>}
+            </>
+          )
+        )}
+        {(subject === "math" || subject === "science") && (
+          <p className="practice-phase-note">此科目的新增表單將於下一階段提供。</p>
+        )}
+      </div>
+      {(subject === "all" || subject === "english") && <EnglishPracticeContent key={user?.uid} onRecordsChanged={onRecordsChanged} />}
+    </>
+  );
+}
+
+export default function PracticePage() {
+  return <RequireAuth><PracticeContent /></RequireAuth>;
+}

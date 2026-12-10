@@ -8,7 +8,7 @@ import { TRACK_LABELS, type Track } from "@/lib/data";
 const NAV_LINKS = [
   { href: "/", label: "總覽", mobileLabel: "總覽" },
   { href: "/score", label: "成績統計", mobileLabel: "成績" },
-  { href: "/english", label: "英文練習", mobileLabel: "英文" },
+  { href: "/practice", label: "練習紀錄", mobileLabel: "練習" },
   { href: "/study", label: "讀書紀錄", mobileLabel: "讀書" },
   { href: "/weakness", label: "弱點管理", mobileLabel: "弱點" },
   { href: "/settings", label: "設定與匯出", mobileLabel: "設定" },

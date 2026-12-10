@@ -841,6 +841,148 @@ a {
   color: var(--color-muted);
 }
 
+.practice-page {
+  padding-bottom: 0;
+}
+
+.practice-subject-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.25rem;
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  background: #fff;
+  padding: 0.25rem;
+}
+
+.practice-subject-tabs button {
+  min-width: 0;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--color-muted);
+  font-weight: 600;
+}
+
+.practice-subject-tabs button[aria-pressed="true"] {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.practice-list-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+.practice-list-heading h2 {
+  font-size: 1.25rem;
+}
+
+.practice-list-heading label {
+  display: grid;
+  gap: 0.2rem;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+
+.practice-list-heading select {
+  border: 1px solid var(--color-line);
+  padding: 0.4rem 0.65rem;
+}
+
+.practice-count,
+.practice-phase-note {
+  margin-top: 0.75rem;
+  color: var(--color-muted);
+  font-size: 0.85rem;
+}
+
+.practice-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.practice-card {
+  min-width: 0;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: #fff;
+  padding: 0.9rem;
+}
+
+.practice-card-heading,
+.practice-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+}
+
+.practice-card-heading,
+.practice-card > p,
+.practice-card-meta {
+  color: var(--color-muted);
+  font-size: 0.8rem;
+}
+
+.practice-card h3 {
+  margin-top: 0.5rem;
+  color: var(--color-ink);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.practice-card-meta {
+  margin-top: 0.5rem;
+}
+
+.practice-subject-badge,
+.practice-correction-pending,
+.practice-corrected {
+  border-radius: 4px;
+  padding: 0.1rem 0.45rem;
+  font-weight: 600;
+}
+
+.practice-subject-badge {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.practice-subject-math {
+  background: #edf4f0;
+  color: #39785c;
+}
+
+.practice-subject-science {
+  background: #f3eff8;
+  color: #75618c;
+}
+
+.practice-correction-pending {
+  background: #fff2e5;
+  color: #925b22;
+}
+
+.practice-corrected {
+  background: #edf4f0;
+  color: var(--color-success);
+}
+
+.practice-more {
+  margin-top: 0.75rem;
+  border: 1px solid var(--color-line);
+  background: #fff;
+  padding: 0.5rem 1rem;
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
 .english-summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1700,6 +1842,14 @@ a {
     padding-block: 1.75rem 3rem;
   }
 
+  .practice-page {
+    padding-bottom: 0;
+  }
+
+  .practice-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .score-summary-item {
     padding-inline: 0.9rem;
   }
@@ -1819,6 +1969,10 @@ a {
   .mobile-page {
     width: calc(100% - 28px);
     padding-block: 1rem 1.5rem;
+  }
+
+  .practice-page {
+    padding-bottom: 0;
   }
 
   .mobile-page .mobile-panel {

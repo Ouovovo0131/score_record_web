@@ -98,14 +98,23 @@ model ExamRecord {
   @@index([userEmail])
 }
 
-// A single English practice record (妙妙卷 / 克漏字 / 好好學). Category
-// scores are nullable because some categories are unavailable by practice type.
+// Shared practice records. Existing English category scores remain in place.
 model EnglishRecord {
   id               String   @id @default(cuid())
   userEmail        String
+  subject          String   @default("english")
   practiceType     String
   practiceDate     DateTime
   practiceName     String
+  practiceKind     String?
+  chapter          String?
+  durationMinutes  Int?
+  isTimed          Boolean?
+  isCompleted      Boolean?
+  remainingQuestions Int?
+  isCorrected      Boolean?
+  correctedAt      DateTime? @db.Date
+  practiceDetails  Json?
   totalScore        Float?
   questionsAttempted Int?
   questionsCorrect   Int?
