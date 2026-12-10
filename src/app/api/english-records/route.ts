@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
   const userEmail = await requireDataUser(request);
   if (!userEmail) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const records = await prisma.englishRecord.findMany({
-    where: { userEmail },
+    where: { userEmail, subject: "english" },
     orderBy: { practiceDate: "asc" },
   });
   return NextResponse.json(records.map(serialize));

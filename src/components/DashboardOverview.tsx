@@ -98,7 +98,7 @@ export default function DashboardOverview() {
         </div>
         <div className="dashboard-overview-links">
           <Link href="/score">成績分析</Link>
-          <Link href="/english">英文分析</Link>
+          <Link href="/practice">練習紀錄</Link>
           <Link href="/study">記錄讀書時間</Link>
           <Link href="/weakness">查看弱點</Link>
         </div>

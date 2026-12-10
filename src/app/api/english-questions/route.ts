@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
   const data = parseQuestion(body);
   if (!data) return NextResponse.json({ error: "Invalid question fields" }, { status: 400 });
   if (data.englishRecordId) {
-    const record = await prisma.englishRecord.findFirst({ where: { id: data.englishRecordId, userEmail }, select: { id: true } });
+    const record = await prisma.englishRecord.findFirst({ where: { id: data.englishRecordId, userEmail, subject: "english" }, select: { id: true } });
     if (!record) return NextResponse.json({ error: "English record not found" }, { status: 404 });
   }
   const question = await prisma.englishQuestion.create({
@@ -115,7 +115,7 @@ export async function PATCH(request: NextRequest) {
   if (input.englishRecordId !== undefined) {
     if (!isOptionalRecordId(input.englishRecordId)) return NextResponse.json({ error: "Invalid englishRecordId" }, { status: 400 });
     if (input.englishRecordId) {
-      const record = await prisma.englishRecord.findFirst({ where: { id: input.englishRecordId, userEmail }, select: { id: true } });
+      const record = await prisma.englishRecord.findFirst({ where: { id: input.englishRecordId, userEmail, subject: "english" }, select: { id: true } });
       if (!record) return NextResponse.json({ error: "English record not found" }, { status: 404 });
     }
     patch.englishRecordId = input.englishRecordId || null;

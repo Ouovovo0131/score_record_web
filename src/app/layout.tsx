@@ -5,7 +5,7 @@ import NavHeader from "@/components/NavHeader";
 
 export const metadata: Metadata = {
   title: "考程與成績追蹤",
-  description: "個人模擬考成績與英文練習追蹤儀表板",
+  description: "個人模擬考成績與練習紀錄追蹤儀表板",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

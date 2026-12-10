@@ -38,7 +38,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   const input = body as EnglishRecordInput;
 
   const result = await prisma.englishRecord.updateMany({
-    where: { id, userEmail },
+    where: { id, userEmail, subject: "english" },
     data: {
       practiceType: input.practiceType,
       practiceDate: new Date(input.practiceDate),
@@ -58,7 +58,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   });
 
   if (result.count === 0) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  const record = await prisma.englishRecord.findFirst({ where: { id, userEmail } });
+  const record = await prisma.englishRecord.findFirst({ where: { id, userEmail, subject: "english" } });
   if (!record) return NextResponse.json({ error: "Not found" }, { status: 404 });
   return NextResponse.json(serialize(record));
 }
