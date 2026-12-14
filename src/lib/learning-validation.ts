@@ -10,7 +10,6 @@ export const QUESTION_ERROR_CATEGORIES = [
   "other",
 ] as const;
 export const QUESTION_REVIEW_STATUSES = ["not_reviewed", "reviewing", "reviewed"] as const;
-export const WEAKNESS_STATUSES = ["not_reviewed", "reviewing", "improving", "resolved"] as const;
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 

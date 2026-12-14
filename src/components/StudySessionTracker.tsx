@@ -5,6 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 import { authFetch } from "@/lib/auth-fetch";
 import { SUBJECTS } from "@/lib/data";
 import type { StudySessionDTO } from "@/lib/types";
+import { parseYptOcrText, type YptImportRow } from "@/lib/ypt-import";
 
 const SUBJECT_OPTIONS = [...SUBJECTS.map(({ key, label }) => ({ key, label })), { key: "other", label: "其他" }];
 
@@ -19,6 +20,10 @@ export default function StudySessionTracker() {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
+  const [yptBusy, setYptBusy] = useState(false);
+  const [yptMessage, setYptMessage] = useState("");
+  const [yptDate, setYptDate] = useState("");
+  const [yptRows, setYptRows] = useState<YptImportRow[]>([]);
   const today = getTodayKey();
   const weekStart = useMemo(() => {
     const date = new Date(`${today}T00:00:00`);
@@ -89,6 +94,87 @@ export default function StudySessionTracker() {
     }
   }
 
+
+  async function recognizeYptImage(file: File) {
+    if (yptBusy) return;
+    setYptBusy(true);
+    setYptMessage("正在辨識截圖，第一次使用需要下載辨識模型…");
+    setYptRows([]);
+    try {
+      const bitmap = await createImageBitmap(file);
+      const canvas = document.createElement("canvas");
+      const cropWidth = Math.floor(bitmap.width * 0.64);
+      const cropHeight = Math.floor(bitmap.height * 0.34);
+      canvas.width = cropWidth * 2;
+      canvas.height = cropHeight * 2;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Canvas unavailable");
+      context.filter = "grayscale(1) invert(1) contrast(1.4)";
+      context.drawImage(bitmap, 0, 0, cropWidth, cropHeight, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+      if (!blob) throw new Error("Image conversion failed");
+
+      const tesseractWindow = window as typeof window & {
+        Tesseract?: { recognize: (image: Blob, language: string) => Promise<{ data: { text: string } }> };
+      };
+      if (!tesseractWindow.Tesseract) {
+        await new Promise<void>((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+          script.onload = () => resolve();
+          script.onerror = () => reject(new Error("OCR load failed"));
+          document.head.appendChild(script);
+        });
+      }
+      if (!tesseractWindow.Tesseract) throw new Error("OCR unavailable");
+      const result = await tesseractWindow.Tesseract.recognize(blob, "chi_tra+eng");
+      const parsed = parseYptOcrText(result.data.text);
+      if (!parsed.rows.length) {
+        setYptMessage("沒有辨識到科目時間，請確認截圖包含日期、科目與 0:00:00 格式的時間。");
+        return;
+      }
+      setYptDate(parsed.date ?? today);
+      setYptRows(parsed.rows);
+      setYptMessage(`辨識到 ${parsed.rows.length} 科，請確認後再匯入。`);
+    } catch {
+      setYptMessage("截圖辨識失敗，請換一張較清楚的 YPT 每日統計截圖再試。");
+    } finally {
+      setYptBusy(false);
+    }
+  }
+
+  async function importYptRows() {
+    if (yptBusy || !yptDate || !yptRows.length) return;
+    setYptBusy(true);
+    setError("");
+    let imported = 0;
+    for (const row of yptRows) {
+      const duplicate = visibleSessions.some((session) =>
+        session.studyDate === yptDate && session.subject === row.subject && session.note.startsWith(`YPT匯入：${row.label}`));
+      if (duplicate) continue;
+      const response = await authFetch(user, "/api/study-sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          studyDate: yptDate,
+          minutes: row.minutes,
+          subject: row.subject,
+          note: `YPT匯入：${row.label} ${row.durationText}`,
+        }),
+      }).catch(() => null);
+      if (!response?.ok) {
+        setError(`匯入${row.label}失敗，已匯入 ${imported} 科。`);
+        setYptBusy(false);
+        return;
+      }
+      imported += 1;
+    }
+    setYptRows([]);
+    setYptMessage(imported ? `已匯入 ${imported} 科讀書時間。` : "這天相同科目的 YPT 紀錄已匯入過，沒有重複新增。");
+    try { await load(); } catch { setError("已匯入，但重新載入資料失敗。"); }
+    setYptBusy(false);
+  }
+
   async function removeSession(session: StudySessionDTO) {
     const response = await authFetch(user, `/api/study-sessions?id=${encodeURIComponent(session.id)}`, { method: "DELETE" }).catch(() => null);
     if (!response?.ok) {
@@ -121,6 +207,41 @@ export default function StudySessionTracker() {
         <label className="study-session-note">備註<input name="note" maxLength={300} placeholder="複習範圍（選填）" /></label>
         <button type="submit" disabled={saving}>{saving ? "儲存中…" : "新增時段"}</button>
       </form>
+
+
+      <div className="ypt-import">
+        <div>
+          <strong>YPT 截圖匯入</strong>
+          <p>上傳 YPT 每日統計截圖，自動辨識日期、各科與時間，確認後才存入。</p>
+        </div>
+        <label className="ypt-import-button">
+          {yptBusy ? "辨識中…" : "選擇截圖"}
+          <input type="file" accept="image/*" disabled={yptBusy} onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file) void recognizeYptImage(file);
+          }} />
+        </label>
+        {yptMessage && <p className="ypt-import-message" role="status">{yptMessage}</p>}
+        {yptRows.length > 0 && (
+          <div className="ypt-import-preview">
+            <label>日期<input type="date" value={yptDate} onChange={(event) => setYptDate(event.target.value)} /></label>
+            {yptRows.map((row, index) => (
+              <div className="ypt-import-row" key={`${row.label}-${row.durationText}-${index}`}>
+                <span>{row.label} · {row.durationText}</span>
+                <select value={row.subject} aria-label={`${row.label}科目`} onChange={(event) => setYptRows((rows) => rows.map((item, i) => i === index ? { ...item, subject: event.target.value } : item))}>
+                  {SUBJECT_OPTIONS.map((subject) => <option key={subject.key} value={subject.key}>{subject.label}</option>)}
+                </select>
+                <label>分鐘<input type="number" min={1} max={1440} value={row.minutes} onChange={(event) => setYptRows((rows) => rows.map((item, i) => i === index ? { ...item, minutes: Number(event.target.value) } : item))} /></label>
+                <button type="button" onClick={() => setYptRows((rows) => rows.filter((_, i) => i !== index))}>移除</button>
+              </div>
+            ))}
+            <button type="button" className="ypt-import-confirm" disabled={yptBusy || !yptDate} onClick={() => void importYptRows()}>
+              {yptBusy ? "匯入中…" : `確認匯入 ${yptRows.length} 科`}
+            </button>
+          </div>
+        )}
+      </div>
 
       <div className="study-subject-breakdown">
         {Object.keys(bySubject).length ? Object.entries(bySubject).map(([key, minutes]) => {
