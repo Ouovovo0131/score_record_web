@@ -19,3 +19,12 @@ test("parses noisy OCR from a real YPT screenshot", async () => {
   assert.equal(merged.date, "2026-12-13");
   assert.deepEqual(merged.rows.map((row) => [row.label, row.minutes]), [["化學", 226], ["數學", 18]]);
 });
+
+test("parses three-subject YPT screenshot with merged hour digits", async () => {
+  const { mergeYptResults } = await import("../src/lib/ypt-import");
+  const a = parseYptOcrText("202612/2 英文 147:57 數 學 1.07.05 遙 然 模擬 測驗 1:19:041");
+  const b = parseYptOcrText("202612/2 數 學 107.05 有 然 模擬 測驗 119:41");
+  const merged = mergeYptResults([a, b]);
+  assert.equal(merged.date, "2026-12-02");
+  assert.deepEqual(merged.rows.map((row) => [row.subject, row.minutes]), [["english", 108], ["math", 67], ["science", 80]]);
+});

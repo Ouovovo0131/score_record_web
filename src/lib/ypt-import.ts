@@ -15,7 +15,7 @@ const SUBJECT_ALIASES: [string, string[]][] = [
   ["english", ["英文", "英語"]],
   ["math", ["數學", "數A", "數a", "數學A"]],
   ["mathB", ["數B", "數b", "數學B"]],
-  ["science", ["自然", "化學", "物理", "生物", "地科", "地球科學"]],
+  ["science", ["自然模擬測驗", "然模擬測驗", "自然", "化學", "物理", "生物", "地科", "地球科學"]],
   ["social", ["社會", "歷史", "地理", "公民"]],
 ];
 
@@ -46,7 +46,7 @@ export function parseYptOcrText(text: string): YptImportResult {
   const rows: YptImportRow[] = [];
   // Durations may lose their colons in OCR (3:45:45 -> 34545) or have the
   // leading 0 read as a letter (0:17:43 -> n:17:43).
-  const durationPattern = /([0-9nNIl|]{1,2})[:;.](\d{2})[:;.](\d{2})|(?<!\d)(\d{1,2})(\d{2})(\d{2})(?!\d)/g;
+  const durationPattern = /([0-9nNIl|]{1,2})[:;.](\d{2})[:;.](\d{2})(?!\d)|(?<!\d)(\d)(\d{2})[:;.](\d{2})(?!\d)|(?<!\d)(\d{1,2})(\d{2})(\d{2})(?!\d)/g;
   let match: RegExpExecArray | null;
   let previousEnd = 0;
   while ((match = durationPattern.exec(normalized)) !== null) {
@@ -54,9 +54,9 @@ export function parseYptOcrText(text: string): YptImportResult {
     previousEnd = match.index + match[0].length;
     const found = subjectForLabel(segment);
     if (!found && rows.length === 0 && !segment.trim()) continue;
-    const hours = Number((match[1] ?? match[4]).replace(/[nNIl|]/g, "0"));
-    const minutesPart = fixMinutesPart(Number(match[2] ?? match[5]));
-    const secondsPart = Number(match[3] ?? match[6]);
+    const hours = Number((match[1] ?? match[4] ?? match[7]).replace(/[nNIl|]/g, "0"));
+    const minutesPart = fixMinutesPart(Number(match[2] ?? match[5] ?? match[8]));
+    const secondsPart = Number(match[3] ?? match[6] ?? match[9]);
     if (minutesPart > 59 || secondsPart > 59) continue;
     const totalSeconds = hours * 3600 + minutesPart * 60 + secondsPart;
     if (totalSeconds <= 0 || totalSeconds > 24 * 3600) continue;
@@ -75,7 +75,9 @@ export function mergeYptResults(results: YptImportResult[]): YptImportResult {
   const byLabel = new Map<string, YptImportRow>();
   for (const result of results) {
     for (const row of result.rows) {
-      if (row.label !== "未辨識科目" && !byLabel.has(row.label)) byLabel.set(row.label, row);
+      if (row.label === "未辨識科目") continue;
+      const existing = byLabel.get(row.label);
+      if (!existing || row.minutes > existing.minutes) byLabel.set(row.label, row);
     }
   }
   const rows = [...byLabel.values()];
