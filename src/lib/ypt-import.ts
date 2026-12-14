@@ -22,7 +22,7 @@ const SUBJECT_ALIASES: [string, string[]][] = [
 function subjectForLabel(text: string): { subject: string; label: string } | null {
   for (const [subject, aliases] of SUBJECT_ALIASES) {
     const alias = aliases.find((item) => text.includes(item));
-    if (alias) return { subject, label: alias };
+    if (alias) return { subject, label: alias.includes("模擬測驗") ? "自然" : alias };
   }
   return null;
 }
