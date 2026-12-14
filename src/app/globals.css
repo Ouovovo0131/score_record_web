@@ -2218,16 +2218,16 @@ a {
   .quick-action { min-height: 3.25rem; }
 }
 
-.ypt-import { margin: 1rem 0; padding: 1rem; border: 1px dashed var(--border); border-radius: 16px; background: var(--surface-soft); }
-.ypt-import p { margin: .25rem 0 0; color: var(--muted); }
-.ypt-import-button { display: inline-flex; margin-top: .75rem; padding: .65rem 1rem; border-radius: 999px; background: var(--primary); color: #fff; font-weight: 700; cursor: pointer; }
+.ypt-import { margin: 1rem 0; padding: 1rem; border: 1px dashed var(--color-line); border-radius: 16px; background: var(--surface-muted); }
+.ypt-import p { margin: .25rem 0 0; color: var(--color-muted); }
+.ypt-import-button { display: inline-flex; margin-top: .75rem; padding: .65rem 1rem; border-radius: 999px; background: var(--color-primary); color: #fff; font-weight: 700; cursor: pointer; }
 .ypt-import-button input { display: none; }
 .ypt-import-message { font-weight: 600; }
 .ypt-import-preview { display: grid; gap: .65rem; margin-top: .85rem; }
 .ypt-import-preview > label, .ypt-import-row label { display: grid; gap: .25rem; font-size: .85rem; font-weight: 700; }
-.ypt-import-preview input, .ypt-import-preview select { min-height: 2.6rem; padding: .5rem .65rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--ink); }
-.ypt-import-row { display: grid; grid-template-columns: 1.2fr 1fr .7fr auto; gap: .6rem; align-items: end; padding: .7rem; border-radius: 12px; background: var(--surface); }
+.ypt-import-preview input, .ypt-import-preview select { min-height: 2.6rem; padding: .5rem .65rem; border: 1px solid var(--color-line); border-radius: 10px; background: #fff; color: var(--color-ink); }
+.ypt-import-row { display: grid; grid-template-columns: 1.2fr 1fr .7fr auto; gap: .6rem; align-items: end; padding: .7rem; border-radius: 12px; background: #fff; }
 .ypt-import-row > span { font-weight: 800; padding-bottom: .65rem; }
-.ypt-import-row > button { min-height: 2.6rem; border: 0; border-radius: 10px; padding: .5rem .7rem; background: #fee2e2; color: var(--danger); font-weight: 700; }
-.ypt-import-confirm { min-height: 2.8rem; border: 0; border-radius: 12px; background: var(--success); color: #fff; font-weight: 800; }
+.ypt-import-row > button { min-height: 2.6rem; border: 0; border-radius: 10px; padding: .5rem .7rem; background: #fee2e2; color: var(--color-danger); font-weight: 700; }
+.ypt-import-confirm { min-height: 2.8rem; border: 0; border-radius: 12px; background: var(--color-success); color: #fff; font-weight: 800; }
 @media (max-width: 640px) { .ypt-import-row { grid-template-columns: 1fr 1fr; } }
