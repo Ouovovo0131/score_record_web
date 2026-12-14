@@ -141,7 +141,7 @@ export default function CountdownPage() {
 
       <nav className="quick-actions mb-5" aria-label="快速記錄">
         <Link href="/practice" className="quick-action">＋ 新增練習</Link>
-        <Link href="/study" className="quick-action is-secondary">＋ 讀書時間</Link>
+        <Link href="/study#ypt-import" className="quick-action is-secondary">＋ YPT 匯入</Link>
         <Link href="/score" className="quick-action is-secondary">＋ 新增成績</Link>
       </nav>
 

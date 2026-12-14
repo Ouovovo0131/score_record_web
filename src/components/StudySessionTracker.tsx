@@ -209,13 +209,13 @@ export default function StudySessionTracker() {
       </form>
 
 
-      <div className="ypt-import">
+      <div className="ypt-import" id="ypt-import">
         <div>
           <strong>YPT 截圖匯入</strong>
           <p>上傳 YPT 每日統計截圖，自動辨識日期、各科與時間，確認後才存入。</p>
         </div>
         <label className="ypt-import-button">
-          {yptBusy ? "辨識中…" : "選擇截圖"}
+          {yptBusy ? "辨識中…" : "匯入 YPT 截圖"}
           <input type="file" accept="image/*" disabled={yptBusy} onChange={(event) => {
             const file = event.target.files?.[0];
             event.target.value = "";
