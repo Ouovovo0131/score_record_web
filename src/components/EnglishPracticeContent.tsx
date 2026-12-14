@@ -49,7 +49,13 @@ function SummaryMetric({
   );
 }
 
-export default function EnglishPracticeContent({ onRecordsChanged }: { onRecordsChanged: () => void }) {
+export default function EnglishPracticeContent({
+  onRecordsChanged,
+  recordsRevision,
+}: {
+  onRecordsChanged: () => void;
+  recordsRevision: number;
+}) {
   const { user } = useAuth();
   const [records, setRecords] = useState<EnglishRecordDTO[]>([]);
   const [goal, setGoal] = useState<GoalDTO | null>(null);
@@ -76,6 +82,14 @@ export default function EnglishPracticeContent({ onRecordsChanged }: { onRecords
       .catch(() => setStatus({ text: "讀取英文資料失敗，請稍後再試。", type: "error" }))
       .finally(() => setLoading(false));
   }, [user]);
+
+  useEffect(() => {
+    if (recordsRevision === 0) return;
+    authFetch(user, "/api/english-records")
+      .then((response) => response.ok ? response.json() : Promise.reject(new Error("load failed")))
+      .then((data) => setRecords(data))
+      .catch(() => setStatus({ text: "讀取英文資料失敗，請稍後再試。", type: "error" }));
+  }, [user, recordsRevision]);
 
   async function refresh() {
     const data = await authFetch(user, "/api/english-records").then((r) => (r.ok ? r.json() : Promise.reject(new Error("load failed"))));
@@ -278,7 +292,7 @@ export default function EnglishPracticeContent({ onRecordsChanged }: { onRecords
     <div className="mobile-page">
       <div className="mobile-page-header mb-6 flex flex-wrap items-start justify-between gap-4 border-b-4 border-ink bg-white py-5">
         <div>
-          <h1 className="text-4xl font-extrabold sm:text-5xl">英文練習分析</h1>
+          <h2 className="text-3xl font-extrabold sm:text-4xl">英文練習分析</h2>
           <p className="mt-2 max-w-2xl text-muted">整理練習表現與題型得分，找出下一步可加強的方向。</p>
         </div>
         <button
@@ -286,7 +300,7 @@ export default function EnglishPracticeContent({ onRecordsChanged }: { onRecords
           onClick={() => setShowModal(true)}
           className="border border-ink bg-ink px-5 py-2.5 font-bold text-white"
         >
-          ＋ 新增英文成績
+          ＋ 新增練習紀錄
         </button>
       </div>
 

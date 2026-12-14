@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
   formatDurationShort,
@@ -137,6 +138,12 @@ export default function CountdownPage() {
         <h1 className="text-4xl font-extrabold sm:text-5xl">學習總覽</h1>
         <p className="mt-2 max-w-2xl text-muted">考程倒數、近期成績與讀書活動一覽。</p>
       </div>
+
+      <nav className="quick-actions mb-5" aria-label="快速記錄">
+        <Link href="/practice" className="quick-action">＋ 新增練習</Link>
+        <Link href="/study" className="quick-action is-secondary">＋ 讀書時間</Link>
+        <Link href="/weakness" className="quick-action is-secondary">＋ 新增弱點</Link>
+      </nav>
 
       <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
         <HeroCountdown schedule={primary} state={primaryState} now={now} className="md:col-span-8" />

@@ -139,20 +139,23 @@ export default function DashboardOverview() {
           <h3>近七日學習摘要</h3>
           <p>{activeReport ? `${activeReport.period.startDate} – ${activeReport.period.endDate}` : "報告載入中"}</p>
         </div>
-        <p>
-          英文練習 {activeReport?.english.practiceCount ?? "—"} 次
-          {activeReport?.english.scoreRate === null || activeReport?.english.scoreRate === undefined
-            ? " · 尚無可比較的得分率"
-            : ` · 得分率 ${formatScore(activeReport.english.scoreRate)}%`}
-        </p>
-        {activeReport?.exams.latest && <p>最新考試：{activeReport.exams.latest.name}（{activeReport.exams.latest.totalGrade ?? "無總級分"} 級）</p>}
-        {activeReport?.exams.change !== null && activeReport?.exams.change !== undefined && (
-          <p>較前次總級分 {activeReport.exams.change > 0 ? "+" : ""}{formatScore(activeReport.exams.change)} 級</p>
-        )}
-        {activeReport?.topErrors.length ? <p>近期常見錯誤：{activeReport.topErrors.map((item) => `${item.label} ${item.count} 次`).join("、")}</p> : <p>尚無近期錯題分類資料。</p>}
-        {activeReport?.english.scoreRateChange !== null && activeReport?.english.scoreRateChange !== undefined && (
-          <p>英文得分率較前七日 {activeReport.english.scoreRateChange > 0 ? "+" : ""}{formatScore(activeReport.english.scoreRateChange)} 個百分點</p>
-        )}
+        <div className="dashboard-weekly-metrics">
+          <div className="dashboard-weekly-metric">
+            <span>英文練習</span>
+            <strong>{activeReport?.english.practiceCount ?? "—"} 次</strong>
+            <small>{activeReport?.english.scoreRate == null ? "尚無可比較的得分率" : `得分率 ${formatScore(activeReport.english.scoreRate)}%${activeReport.english.scoreRateChange == null ? "" : `（較前七日 ${activeReport.english.scoreRateChange > 0 ? "+" : ""}${formatScore(activeReport.english.scoreRateChange)} 個百分點）`}`}</small>
+          </div>
+          <div className="dashboard-weekly-metric">
+            <span>最新考試</span>
+            <strong>{activeReport?.exams.latest ? `${activeReport.exams.latest.totalGrade ?? "—"} 級` : "—"}</strong>
+            <small>{activeReport?.exams.latest ? `${activeReport.exams.latest.name}${activeReport.exams.change == null ? "" : ` · 較前次 ${activeReport.exams.change > 0 ? "+" : ""}${formatScore(activeReport.exams.change)} 級`}` : "尚無考試紀錄"}</small>
+          </div>
+          <div className="dashboard-weekly-metric">
+            <span>近期常見錯誤</span>
+            <strong>{activeReport?.topErrors[0] ? `${activeReport.topErrors[0].label} ${activeReport.topErrors[0].count} 次` : "—"}</strong>
+            <small>{activeReport?.topErrors.length ? activeReport.topErrors.slice(1).map((item) => `${item.label} ${item.count} 次`).join("、") || "目前只有一類錯誤紀錄" : "尚無錯題分類資料"}</small>
+          </div>
+        </div>
         <small>只呈現已記錄資料；得分率不等於正確率，讀書與成績的變化不代表因果關係。</small>
       </div>
       {recentSessions.length > 0 && (
