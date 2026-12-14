@@ -8,7 +8,6 @@ const CSV_DATASETS = [
   "study-logs",
   "study-sessions",
   "english-questions",
-  "weaknesses",
 ] as const;
 
 type CsvDataset = (typeof CSV_DATASETS)[number];
@@ -47,11 +46,6 @@ async function loadDataset(dataset: CsvDataset, userEmail: string): Promise<Row[
       return prisma.studySession.findMany({ where: { userEmail }, orderBy: { studyDate: "asc" } });
     case "english-questions":
       return prisma.englishQuestion.findMany({
-        where: { userEmail },
-        include: { reviewHistory: { orderBy: { reviewedAt: "asc" } } },
-      });
-    case "weaknesses":
-      return prisma.weakness.findMany({
         where: { userEmail },
         include: { reviewHistory: { orderBy: { reviewedAt: "asc" } } },
       });

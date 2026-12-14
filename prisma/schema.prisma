@@ -237,31 +237,3 @@ model EnglishQuestionReview {
   @@index([englishQuestionId, reviewedAt])
 }
 
-model Weakness {
-  id               String   @id @default(cuid())
-  userEmail        String
-  title            String
-  subject          String   @default("other")
-  topic            String   @default("")
-  discoveredAt     DateTime @db.Date
-  errorDescription String   @default("")
-  status           String   @default("not_reviewed")
-  reviewNotes      String   @default("")
-  lastReviewedAt   DateTime?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
-  reviewHistory    WeaknessReview[]
-
-  @@index([userEmail, status])
-  @@index([userEmail, discoveredAt])
-}
-
-model WeaknessReview {
-  id         String   @id @default(cuid())
-  weaknessId String
-  reviewedAt DateTime @default(now())
-  note       String   @default("")
-  weakness   Weakness @relation(fields: [weaknessId], references: [id], onDelete: Cascade)
-
-  @@index([weaknessId, reviewedAt])
-}

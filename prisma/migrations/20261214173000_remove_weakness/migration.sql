@@ -1,0 +1,2 @@
+DROP TABLE IF EXISTS "WeaknessReview";
+DROP TABLE IF EXISTS "Weakness";

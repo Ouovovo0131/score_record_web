@@ -12,7 +12,6 @@ const EXPORT_DATASETS = [
   { key: "study-logs", label: "每日讀書標記" },
   { key: "study-sessions", label: "讀書時段" },
   { key: "english-questions", label: "英文錯題與複習歷程" },
-  { key: "weaknesses", label: "弱點與複習歷程" },
 ] as const;
 
 function SettingsContent() {
@@ -57,7 +56,7 @@ function SettingsContent() {
       </section>
       <section className="settings-section">
         <h2>資料匯出與備份</h2>
-        <p>JSON 備份包含目前登入帳戶的成績、練習、讀書紀錄、錯題、弱點、目標與複習歷程。CSV 可逐類下載。</p>
+        <p>JSON 備份包含目前登入帳戶的成績、練習、讀書紀錄、錯題、目標與複習歷程。CSV 可逐類下載。</p>
         <button type="button" className="score-primary-button" disabled={busy} onClick={() => void download("json")}>
           {busy ? "準備中…" : "下載完整 JSON 備份"}
         </button>

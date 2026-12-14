@@ -1,6 +1,6 @@
 # 考程與成績追蹤 (Score Record Web)
 
-以 Next.js App Router 建立的學習追蹤工具，包含公開考程倒數，以及登入後的成績、英文練習、讀書時數與弱點管理。舊版靜態 HTML/JS 保留於 `legacy-static-site/` 作參考，不再維護。
+以 Next.js App Router 建立的學習追蹤工具，包含公開考程倒數，以及登入後的成績、英文練習、讀書時數。舊版靜態 HTML/JS 保留於 `legacy-static-site/` 作參考，不再維護。
 
 ## 架構
 
@@ -12,7 +12,6 @@
   - `/score`：模擬考統計、趨勢、穩定度與學習目標，需登入。
   - `/practice`：依科目查看練習紀錄，並保留英文練習分析及錯題複習，需登入；舊網址 `/english` 會轉址。
   - `/study`：每日讀書標記與可計時數的讀書時段，需登入。
-  - `/weakness`：弱點與複習歷程，需登入。
   - `/settings`：JSON/CSV 個人資料匯出，需登入。
   - `/login`：Google 登入頁。
 
@@ -52,12 +51,11 @@ npm run dev
 - `Goal`：單一使用者的目標設定（每個 Email 僅一筆）。
 - `StudyLog` / `StudySession`：每日讀書標記與明確記錄的讀書分鐘數。舊標記不會推算時數。
 - `EnglishQuestion` / `EnglishQuestionReview`：逐題錯誤資料與複習歷程。
-- `Weakness` / `WeaknessReview`：弱點狀態、描述與複習歷程。
 - `AllowedUser` / `UserProfile`：使用者授權與組別設定。
 
 ## API Routes
 
-位於 `src/app/api/`。所有個人資料 API 都驗證 Firebase ID token 並依登入者限制資料範圍，包含成績、英文紀錄／錯題、目標、讀書紀錄／時段、弱點、週報與匯出。登入檢查不會自動授權新 Google 帳號；新增使用者需先登記在 `AllowedUser`。
+位於 `src/app/api/`。所有個人資料 API 都驗證 Firebase ID token 並依登入者限制資料範圍，包含成績、英文紀錄／錯題、目標、讀書紀錄／時段、週報與匯出。登入檢查不會自動授權新 Google 帳號；新增使用者需先登記在 `AllowedUser`。
 
 新增資料庫欄位與資料表的增量 migration 位於 `prisma/migrations/`。已有資料庫請先備份，再執行 `npx prisma migrate deploy`；全新本機資料庫可用 `npx prisma db push` 建立目前完整 Schema。此專案尚無既有 migration baseline，因此不要在尚未確認正式資料庫狀態前執行遷移。
 

@@ -100,7 +100,6 @@ export default function DashboardOverview() {
           <Link href="/score">成績分析</Link>
           <Link href="/practice">練習紀錄</Link>
           <Link href="/study">記錄讀書時間</Link>
-          <Link href="/weakness">查看弱點</Link>
         </div>
       </div>
       {error && <p className="dashboard-inline-error" role="status">{error}</p>}

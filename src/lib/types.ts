@@ -132,17 +132,3 @@ export interface EnglishQuestionDTO {
   reviewHistory: { id: string; reviewedAt: string; note: string }[];
 }
 
-export type WeaknessStatus = "not_reviewed" | "reviewing" | "improving" | "resolved";
-
-export interface WeaknessDTO {
-  id: string;
-  title: string;
-  subject: string;
-  topic: string;
-  discoveredAt: string;
-  errorDescription: string;
-  status: WeaknessStatus;
-  reviewNotes: string;
-  lastReviewedAt: string | null;
-  reviewHistory: { id: string; reviewedAt: string; note: string }[];
-}

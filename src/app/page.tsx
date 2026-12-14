@@ -142,7 +142,7 @@ export default function CountdownPage() {
       <nav className="quick-actions mb-5" aria-label="快速記錄">
         <Link href="/practice" className="quick-action">＋ 新增練習</Link>
         <Link href="/study" className="quick-action is-secondary">＋ 讀書時間</Link>
-        <Link href="/weakness" className="quick-action is-secondary">＋ 新增弱點</Link>
+        <Link href="/score" className="quick-action is-secondary">＋ 新增成績</Link>
       </nav>
 
       <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
