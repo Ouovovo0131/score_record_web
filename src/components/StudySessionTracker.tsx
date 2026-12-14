@@ -5,7 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 import { authFetch } from "@/lib/auth-fetch";
 import { SUBJECTS } from "@/lib/data";
 import type { StudySessionDTO } from "@/lib/types";
-import { parseYptOcrText, type YptImportRow } from "@/lib/ypt-import";
+import { mergeYptResults, parseYptOcrText, type YptImportRow } from "@/lib/ypt-import";
 
 const SUBJECT_OPTIONS = [...SUBJECTS.map(({ key, label }) => ({ key, label })), { key: "other", label: "其他" }];
 
@@ -102,17 +102,30 @@ export default function StudySessionTracker() {
     setYptRows([]);
     try {
       const bitmap = await createImageBitmap(file);
-      const canvas = document.createElement("canvas");
       const cropWidth = Math.floor(bitmap.width * 0.64);
       const cropHeight = Math.floor(bitmap.height * 0.34);
-      canvas.width = cropWidth * 2;
-      canvas.height = cropHeight * 2;
-      const context = canvas.getContext("2d");
-      if (!context) throw new Error("Canvas unavailable");
-      context.filter = "grayscale(1) invert(1) contrast(1.4)";
-      context.drawImage(bitmap, 0, 0, cropWidth, cropHeight, 0, 0, canvas.width, canvas.height);
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-      if (!blob) throw new Error("Image conversion failed");
+      async function makeVariant(threshold: boolean): Promise<Blob> {
+        const canvas = document.createElement("canvas");
+        canvas.width = cropWidth * 2;
+        canvas.height = cropHeight * 2;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("Canvas unavailable");
+        context.filter = "grayscale(1) invert(1) contrast(1.4)";
+        context.drawImage(bitmap, 0, 0, cropWidth, cropHeight, 0, 0, canvas.width, canvas.height);
+        if (threshold) {
+          const image = context.getImageData(0, 0, canvas.width, canvas.height);
+          for (let i = 0; i < image.data.length; i += 4) {
+            const value = image.data[i] > 160 ? 255 : 0;
+            image.data[i] = value;
+            image.data[i + 1] = value;
+            image.data[i + 2] = value;
+          }
+          context.putImageData(image, 0, 0);
+        }
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+        if (!blob) throw new Error("Image conversion failed");
+        return blob;
+      }
 
       const tesseractWindow = window as typeof window & {
         Tesseract?: { recognize: (image: Blob, language: string) => Promise<{ data: { text: string } }> };
@@ -127,8 +140,14 @@ export default function StudySessionTracker() {
         });
       }
       if (!tesseractWindow.Tesseract) throw new Error("OCR unavailable");
-      const result = await tesseractWindow.Tesseract.recognize(blob, "chi_tra+eng");
-      const parsed = parseYptOcrText(result.data.text);
+      const recognize = tesseractWindow.Tesseract.recognize.bind(tesseractWindow.Tesseract);
+      const results = [];
+      for (const threshold of [false, true]) {
+        const blob = await makeVariant(threshold);
+        const result = await recognize(blob, "chi_tra+eng");
+        results.push(parseYptOcrText(result.data.text));
+      }
+      const parsed = mergeYptResults(results);
       if (!parsed.rows.length) {
         setYptMessage("沒有辨識到科目時間，請確認截圖包含日期、科目與 0:00:00 格式的時間。");
         return;
