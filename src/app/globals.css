@@ -237,14 +237,20 @@ a {
 }
 
 .mobile-chart {
-  overflow-x: auto;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: hidden;
   border-color: var(--color-outline);
   border-radius: var(--radius-card);
   background: #fff;
 }
 
 .mobile-chart svg {
-  min-width: 600px;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
 }
 
 .countdown-hero {
@@ -629,7 +635,7 @@ a {
 }
 
 .score-trend .mobile-chart svg {
-  min-width: 680px;
+  min-width: 0;
 }
 
 .score-trend .trend-chart-large {
@@ -1041,7 +1047,10 @@ a {
 
 .english-period-tabs {
   display: flex;
-  flex: 0 0 auto;
+  flex-wrap: wrap;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
   gap: 0.25rem;
   border: 1px solid var(--color-outline);
   border-radius: 6px;
@@ -1103,7 +1112,7 @@ a {
 }
 
 .english-trend .mobile-chart svg {
-  min-width: 640px;
+  min-width: 0;
 }
 
 .english-trend-empty {
@@ -1699,7 +1708,7 @@ a {
     width: 100%;
     min-width: 0;
     max-width: 100%;
-    overflow-x: auto;
+    overflow-x: visible;
   }
 }
 
@@ -1899,8 +1908,14 @@ a {
   }
 
   .english-period-tabs {
+    flex-wrap: wrap;
     max-width: 100%;
-    overflow-x: auto;
+    overflow-x: visible;
+  }
+
+  .english-period-tabs button {
+    flex: 1 1 auto;
+    padding-inline: 0.45rem;
   }
 
   .english-trend-controls {
@@ -1942,7 +1957,7 @@ a {
   }
 
   .mobile-chart svg {
-    min-width: 560px;
+    min-width: 0;
   }
 
   .mobile-page button,

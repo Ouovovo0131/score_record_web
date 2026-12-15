@@ -57,7 +57,7 @@ export function TrendChart({
 
   return (
     <div className={`mobile-chart trend-chart${size === "large" ? " trend-chart-large" : ""}`}>
-      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="成長曲線" className="block w-full" style={{ height }}>
+      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="成長曲線" className="block h-auto w-full">
         <line x1={padding.left} y1={padding.top} x2={padding.left} y2={height - padding.bottom} stroke="var(--color-outline)" strokeWidth={1} />
         <line x1={padding.left} y1={height - padding.bottom} x2={width - padding.right} y2={height - padding.bottom} stroke="var(--color-outline)" strokeWidth={1} />
         {gridSteps.map((step) => {
@@ -195,7 +195,7 @@ export function MultiTrendChart({
   };
   return (
     <div className="mobile-chart min-h-[320px] border border-line bg-white">
-      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="英文練習總分成長曲線與各類型最高成績" className="block h-[320px] w-full">
+      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="英文練習總分成長曲線與各類型最高成績" className="block h-auto w-full">
         <line x1={padding.left} y1={padding.top} x2={padding.left} y2={height - padding.bottom} stroke="var(--color-outline)" strokeWidth={1} />
         <line x1={padding.left} y1={height - padding.bottom} x2={width - padding.right} y2={height - padding.bottom} stroke="var(--color-outline)" strokeWidth={1} />
         {gridSteps.map((step) => {
