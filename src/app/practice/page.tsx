@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import EnglishPracticeContent from "@/components/EnglishPracticeContent";
 import PracticeRecordEditor, { type PracticeRecord, type PracticeSaveSummary } from "@/components/PracticeRecordEditor";
 import RequireAuth from "@/components/RequireAuth";
+import { TrendChart, type TrendPoint } from "@/components/TrendChart";
 import { useAuth } from "@/context/AuthContext";
 import { authFetch } from "@/lib/auth-fetch";
 import { ENGLISH_PRACTICE_TYPES, formatScore } from "@/lib/data";
@@ -17,9 +18,89 @@ const SUBJECTS = [
   { key: "science", label: "自然" },
 ] as const;
 type Subject = (typeof SUBJECTS)[number]["key"];
+type ChartSubject = Exclude<Subject, "all">;
+
+const CHART_SUBJECTS: { key: ChartSubject; label: string; color: string }[] = [
+  { key: "english", label: "英文", color: "#354aa8" },
+  { key: "math", label: "數A", color: "#08777a" },
+  { key: "science", label: "自然", color: "#6546a8" },
+];
 
 function isSubject(value: string | null): value is Subject {
   return SUBJECTS.some((subject) => subject.key === value);
+}
+
+function recordTypeLabel(record: PracticeRecord): string {
+  if (record.subject === "english") {
+    return ENGLISH_PRACTICE_TYPES.find((item) => item.key === record.practiceType)?.label ?? record.practiceType;
+  }
+  return record.practiceKind ?? record.practiceType;
+}
+
+function recordAccuracy(record: PracticeRecord): number | null {
+  if (record.questionsAttempted === null || record.questionsCorrect === null || record.questionsAttempted <= 0) return null;
+  return (record.questionsCorrect / record.questionsAttempted) * 100;
+}
+
+// Chart value per record: English uses score rate (score / type max),
+// math/science use question accuracy when available, otherwise raw score.
+function chartSeries(records: PracticeRecord[], subject: ChartSubject): { points: TrendPoint[]; unit: "%" | "分"; metricLabel: string } {
+  const sorted = records
+    .filter((record) => record.subject === subject)
+    .slice()
+    .sort((a, b) => a.practiceDate.localeCompare(b.practiceDate));
+  if (subject === "english") {
+    const points = sorted.flatMap((record) => {
+      const max = ENGLISH_PRACTICE_TYPES.find((item) => item.key === record.practiceType)?.maxScore ?? 0;
+      if (record.totalScore === null || max <= 0) return [];
+      return [{ date: record.practiceDate, value: (record.totalScore / max) * 100, name: record.practiceName || recordTypeLabel(record) }];
+    });
+    return { points, unit: "%", metricLabel: "得分率" };
+  }
+  const accuracyPoints = sorted.flatMap((record) => {
+    const accuracy = recordAccuracy(record);
+    return accuracy === null ? [] : [{ date: record.practiceDate, value: accuracy, name: record.practiceName || recordTypeLabel(record) }];
+  });
+  if (accuracyPoints.length > 0) return { points: accuracyPoints, unit: "%", metricLabel: "正確率" };
+  const scorePoints = sorted.flatMap((record) =>
+    record.totalScore === null ? [] : [{ date: record.practiceDate, value: record.totalScore, name: record.practiceName || recordTypeLabel(record) }],
+  );
+  return { points: scorePoints, unit: "分", metricLabel: "總分" };
+}
+
+function SubjectChart({ records, subjectKey }: { records: PracticeRecord[]; subjectKey: ChartSubject }) {
+  const meta = CHART_SUBJECTS.find((item) => item.key === subjectKey) ?? CHART_SUBJECTS[0];
+  const subjectRecords = records.filter((record) => record.subject === subjectKey);
+  const { points, unit, metricLabel } = chartSeries(records, subjectKey);
+  const average = points.length ? points.reduce((sum, point) => sum + point.value, 0) / points.length : null;
+  const latest = points.length ? points[points.length - 1] : null;
+  return (
+    <section className="practice-chart-card" aria-label={`${meta.label}圖表`}>
+      <div className="practice-chart-heading">
+        <h3>
+          <span className={`practice-subject-badge practice-subject-${subjectKey}`}>{meta.label}</span>
+          {metricLabel}趨勢
+        </h3>
+        <p>
+          {subjectRecords.length} 筆紀錄
+          {average !== null && <> · 平均 {formatScore(average)}{unit}</>}
+          {latest !== null && <> · 最近 {formatScore(latest.value)}{unit}（{latest.date}）</>}
+        </p>
+      </div>
+      {points.length === 0 ? (
+        <p className="score-empty-state">尚無可繪圖的{meta.label}紀錄，新增練習後會顯示趨勢。</p>
+      ) : (
+        <TrendChart
+          points={points}
+          color={meta.color}
+          yAxisMin={unit === "%" ? 0 : undefined}
+          yAxisMax={unit === "%" ? 100 : undefined}
+          valueSuffix={unit}
+          emptyMessage={`尚無可繪圖的${meta.label}紀錄。`}
+        />
+      )}
+    </section>
+  );
 }
 
 function PracticeContent() {
@@ -76,10 +157,10 @@ function PracticeContent() {
     }
   }
 
-  async function deleteRecord(record: PracticeRecord) {
-    if (!window.confirm(`確定刪除「${record.practiceName}」這筆${SUBJECTS.find((item) => item.key === record.subject)?.label ?? ""}練習紀錄？`)) return;
+  async function deleteRecordById(id: string, practiceName: string, subjectLabel: string) {
+    if (!window.confirm(`確定刪除「${practiceName}」這筆${subjectLabel}練習紀錄？`)) return;
     try {
-      const response = await authFetch(user, `/api/practice-records/${record.id}`, { method: "DELETE" });
+      const response = await authFetch(user, `/api/practice-records/${id}`, { method: "DELETE" });
       if (!response.ok) {
         setActionError("刪除練習紀錄失敗，請稍後再試。");
         return;
@@ -91,16 +172,23 @@ function PracticeContent() {
     }
   }
 
+  function deleteRecord(record: PracticeRecord) {
+    const label = SUBJECTS.find((item) => item.key === record.subject)?.label ?? "";
+    void deleteRecordById(record.id, record.practiceName, label);
+  }
+
   const loaded = result !== null && result.userId === user?.uid;
   const error = loaded ? result.error : "";
-  const visible = filterPracticeRecords(loaded ? result.records : [], subject, period, new Date());
+  const allRecords = loaded ? result.records : [];
+  const periodRecords = filterPracticeRecords(allRecords, "all", period, new Date());
+  const visible = filterPracticeRecords(allRecords, subject, period, new Date());
 
   return (
     <>
       <div className="mobile-page practice-page">
         <header className="mobile-page-header">
           <h1>練習紀錄</h1>
-          <p className="text-muted">依科目查看練習，保留原有英文分析與紀錄。</p>
+          <p className="text-muted">全部只看各科圖表；點科目看清單、圖表與歷史紀錄。</p>
         </header>
         <div className="practice-subject-tabs" role="group" aria-label="篩選科目">
           {SUBJECTS.map((item) => (
@@ -111,7 +199,7 @@ function PracticeContent() {
         </div>
         {storageError && <p className="dashboard-inline-error" role="status">無法記住科目選擇，請確認瀏覽器儲存設定。</p>}
         <div className="practice-list-heading">
-          <h2>練習清單</h2>
+          <h2>{subject === "all" ? "各科圖表" : "清單記錄"}</h2>
           <div className="flex flex-wrap items-end gap-3">
             <label>日期
               <select value={period} onChange={(event) => { setPeriod(event.target.value as PracticePeriod); setLimit(10); }}>
@@ -147,61 +235,121 @@ function PracticeContent() {
         {error && <p className="dashboard-inline-error" role="alert">{error}</p>}
         {actionError && <p className="dashboard-inline-error" role="alert">{actionError}</p>}
         {!loaded ? <p className="score-empty-state">載入中…</p> : !error && (
-          visible.length === 0 ? (
-            <div className="score-empty-state">
-              <p>此範圍沒有練習紀錄。</p>
-              <button type="button" onClick={() => { setEditorRecord(null); setShowEditor(true); }} className="mt-3 border border-ink bg-ink px-4 py-2 font-bold text-white">＋ 新增第一筆練習</button>
+          subject === "all" ? (
+            <div className="practice-chart-grid">
+              {CHART_SUBJECTS.map((item) => (
+                <SubjectChart key={item.key} records={periodRecords} subjectKey={item.key} />
+              ))}
             </div>
           ) : (
             <>
-              <p className="practice-count">{visible.length} 筆紀錄</p>
-              <div className="practice-cards">
-                {visible.slice(0, limit).map((record) => {
-                  const label = SUBJECTS.find((item) => item.key === record.subject)?.label ?? record.subject;
-                  const type = record.subject === "english"
-                    ? ENGLISH_PRACTICE_TYPES.find((item) => item.key === record.practiceType)?.label ?? record.practiceType
-                    : record.practiceKind ?? record.practiceType;
-                  const details = record.practiceDetails !== null && typeof record.practiceDetails === "object" && !Array.isArray(record.practiceDetails)
-                    ? record.practiceDetails as Record<string, unknown>
-                    : {};
-                  return (
-                    <article key={record.id} className="practice-card">
-                      <div className="practice-card-heading">
-                        <span className={`practice-subject-badge practice-subject-${record.subject}`}>{label}</span>
-                        <time dateTime={record.practiceDate}>{record.practiceDate}</time>
-                        {record.isCorrected === false && <span className="practice-correction-pending">未訂正</span>}
-                        {record.isCorrected === true && <span className="practice-corrected">已訂正</span>}
-                      </div>
-                      <h3>{record.practiceName || type || "未填來源"}</h3>
-                      {record.practiceName && type && <p>{type}</p>}
-                      <div className="practice-card-meta">
-                        {record.chapter && <span>{record.chapter}</span>}
-                        {record.totalScore !== null && <span className="num-display">{formatScore(record.totalScore)} 分</span>}
-                        {record.questionsAttempted !== null && record.questionsCorrect !== null && (
-                          <span>{record.questionsCorrect} / {record.questionsAttempted} 題{record.questionsAttempted > 0 ? `（${formatScore(record.questionsCorrect / record.questionsAttempted * 100)}%）` : ""}</span>
-                        )}
-                        {record.durationMinutes !== null && <span>{record.durationMinutes} 分鐘</span>}
-                        {record.isCompleted !== null && <span>{record.isCompleted ? "已完成" : `未完成${record.remainingQuestions !== null ? `（剩 ${record.remainingQuestions} 題）` : ""}`}</span>}
-                        {record.subject === "math" && typeof details.grade === "number" && <span>{details.grade} 級分</span>}
-                        {record.subject === "math" && typeof details.carelessCount === "number" && <span>粗心 {details.carelessCount} 題</span>}
-                        {record.subject === "science" && record.remainingQuestions !== null && <span>未寫完 {record.remainingQuestions} 題</span>}
-                      </div>
-                      <div className="mt-3 flex gap-2">
-                        <button type="button" onClick={() => { setEditorRecord(record); setShowEditor(true); }} className="border border-line px-3 py-1.5 font-bold text-primary">編輯</button>
-                        <button type="button" onClick={() => void deleteRecord(record)} className="border border-line px-3 py-1.5 font-bold text-[#8a2020]">刪除</button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-              {visible.length > limit && <button className="practice-more" type="button" onClick={() => setLimit((value) => value + 10)}>顯示更多</button>}
+              {/* 1. 清單記錄：一橫排一筆 */}
+              {visible.length === 0 ? (
+                <div className="score-empty-state">
+                  <p>此範圍沒有練習紀錄。</p>
+                  <button type="button" onClick={() => { setEditorRecord(null); setShowEditor(true); }} className="mt-3 border border-ink bg-ink px-4 py-2 font-bold text-white">＋ 新增第一筆練習</button>
+                </div>
+              ) : (
+                <>
+                  <p className="practice-count">{visible.length} 筆紀錄</p>
+                  <ul className="practice-rows">
+                    {visible.slice(0, limit).map((record) => {
+                      const accuracy = recordAccuracy(record);
+                      return (
+                        <li key={record.id} className="practice-row">
+                          <time dateTime={record.practiceDate}>{record.practiceDate}</time>
+                          <span className="practice-row-name">
+                            {record.practiceName || recordTypeLabel(record) || "未填來源"}
+                            {record.practiceName && recordTypeLabel(record) && <small> · {recordTypeLabel(record)}</small>}
+                            {record.chapter && <small> · {record.chapter}</small>}
+                          </span>
+                          <span className="practice-row-score num-display">
+                            {record.totalScore !== null && <>{formatScore(record.totalScore)} 分</>}
+                            {accuracy !== null && <>{record.totalScore !== null ? " · " : ""}{formatScore(accuracy)}%</>}
+                            {record.totalScore === null && accuracy === null && "—"}
+                          </span>
+                          {record.isCorrected === false && <span className="practice-correction-pending">未訂正</span>}
+                          {record.isCorrected === true && <span className="practice-corrected">已訂正</span>}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {visible.length > limit && <button className="practice-more" type="button" onClick={() => setLimit((value) => value + 10)}>顯示更多</button>}
+                </>
+              )}
+
+              {/* 2. 該科圖表 */}
+              <section className="practice-section" aria-label="科目圖表">
+                <h2 className="practice-section-title">圖表</h2>
+                {subject === "english" ? (
+                  <EnglishPracticeContent
+                    key={`charts-${user?.uid}`}
+                    section="charts"
+                    onRecordsChanged={onRecordsChanged}
+                    recordsRevision={revision}
+                  />
+                ) : (
+                  <SubjectChart records={periodRecords} subjectKey={subject} />
+                )}
+              </section>
+
+              {/* 3. 歷史紀錄與管理 */}
+              <section className="practice-section" aria-label="歷史紀錄與管理">
+                <h2 className="practice-section-title">歷史紀錄與管理</h2>
+                {subject === "english" ? (
+                  <EnglishPracticeContent
+                    key={`history-${user?.uid}`}
+                    section="history"
+                    onRecordsChanged={onRecordsChanged}
+                    recordsRevision={revision}
+                    onDeleteRecord={(id, name) => void deleteRecordById(id, name, "英文")}
+                  />
+                ) : visible.length === 0 ? (
+                  <p className="score-empty-state">此範圍沒有練習紀錄。</p>
+                ) : (
+                  <div className="practice-cards">
+                    {visible.map((record) => {
+                      const label = SUBJECTS.find((item) => item.key === record.subject)?.label ?? record.subject;
+                      const type = recordTypeLabel(record);
+                      const details = record.practiceDetails !== null && typeof record.practiceDetails === "object" && !Array.isArray(record.practiceDetails)
+                        ? record.practiceDetails as Record<string, unknown>
+                        : {};
+                      return (
+                        <article key={record.id} className="practice-card">
+                          <div className="practice-card-heading">
+                            <span className={`practice-subject-badge practice-subject-${record.subject}`}>{label}</span>
+                            <time dateTime={record.practiceDate}>{record.practiceDate}</time>
+                            {record.isCorrected === false && <span className="practice-correction-pending">未訂正</span>}
+                            {record.isCorrected === true && <span className="practice-corrected">已訂正</span>}
+                          </div>
+                          <h3>{record.practiceName || type || "未填來源"}</h3>
+                          {record.practiceName && type && <p>{type}</p>}
+                          <div className="practice-card-meta">
+                            {record.chapter && <span>{record.chapter}</span>}
+                            {record.totalScore !== null && <span className="num-display">{formatScore(record.totalScore)} 分</span>}
+                            {record.questionsAttempted !== null && record.questionsCorrect !== null && (
+                              <span>{record.questionsCorrect} / {record.questionsAttempted} 題{record.questionsAttempted > 0 ? `（${formatScore(record.questionsCorrect / record.questionsAttempted * 100)}%）` : ""}</span>
+                            )}
+                            {record.durationMinutes !== null && <span>{record.durationMinutes} 分鐘</span>}
+                            {record.isCompleted !== null && <span>{record.isCompleted ? "已完成" : `未完成${record.remainingQuestions !== null ? `（剩 ${record.remainingQuestions} 題）` : ""}`}</span>}
+                            {record.subject === "math" && typeof details.grade === "number" && <span>{details.grade} 級分</span>}
+                            {record.subject === "math" && typeof details.carelessCount === "number" && <span>粗心 {details.carelessCount} 題</span>}
+                            {record.subject === "science" && record.remainingQuestions !== null && <span>未寫完 {record.remainingQuestions} 題</span>}
+                          </div>
+                          <div className="mt-3 flex gap-2">
+                            <button type="button" onClick={() => { setEditorRecord(record); setShowEditor(true); }} className="border border-line px-3 py-1.5 font-bold text-primary">編輯</button>
+                            <button type="button" onClick={() => deleteRecord(record)} className="border border-line px-3 py-1.5 font-bold text-[#8a2020]">刪除</button>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
             </>
           )
         )}
       </div>
-      {(subject === "all" || subject === "english") && (
-        <EnglishPracticeContent key={user?.uid} onRecordsChanged={onRecordsChanged} recordsRevision={revision} />
-      )}
       {showEditor && (
         <PracticeRecordEditor
           record={editorRecord ?? undefined}

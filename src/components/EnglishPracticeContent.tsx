@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { authFetch } from "@/lib/auth-fetch";
 import { useAuth } from "@/context/AuthContext";
 import { TrendChart } from "@/components/TrendChart";
@@ -52,19 +52,19 @@ function SummaryMetric({
 export default function EnglishPracticeContent({
   onRecordsChanged,
   recordsRevision,
+  section,
+  onDeleteRecord,
 }: {
   onRecordsChanged: () => void;
   recordsRevision: number;
+  section: "charts" | "history";
+  onDeleteRecord?: (id: string, practiceName: string) => void;
 }) {
   const { user } = useAuth();
   const [records, setRecords] = useState<EnglishRecordDTO[]>([]);
   const [goal, setGoal] = useState<GoalDTO | null>(null);
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState<{ text: string; type: "success" | "error" } | null>(null);
-  const [showModal, setShowModal] = useState(false);
-  const [savingRecord, setSavingRecord] = useState(false);
-  const savingRecordRef = useRef(false);
-  const [practiceTypeInput, setPracticeTypeInput] = useState<string>("miaomiao");
   const [trendWindow, setTrendWindow] = useState<"all" | "5" | "10" | "30d" | "7d">("all");
   const [trendType, setTrendType] = useState<"all" | EnglishPracticeType>("all");
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
@@ -164,81 +164,6 @@ export default function EnglishPracticeContent({
       return { date, value: rate, name: `${dayRecords.length} 次練習` };
     });
 
-  async function handleAddRecord(formEl: HTMLFormElement) {
-    if (savingRecordRef.current) return;
-    const formData = new FormData(formEl);
-    const toNum = (key: string) => {
-      const v = formData.get(key);
-      if (v === null || v === "") return null;
-      const n = Number(v);
-      return Number.isFinite(n) ? n : null;
-    };
-
-    const practiceType = String(formData.get("practiceType") || "");
-    const record: Partial<EnglishRecordDTO> = {
-      practiceType,
-      practiceDate: String(formData.get("practiceDate") || ""),
-      practiceName: String(formData.get("practiceName") || "").trim(),
-      vocabularyScore: toNum("vocabularyScore"),
-      clozeScore: toNum("clozeScore"),
-      contextScore: toNum("contextScore"),
-      structureScore: toNum("structureScore"),
-      readingScore: toNum("readingScore"),
-      mixedScore: toNum("mixedScore"),
-      translationScore: toNum("translationScore"),
-      totalScore: toNum("totalScore"),
-      questionsAttempted: toNum("questionsAttempted"),
-      questionsCorrect: toNum("questionsCorrect"),
-      notes: String(formData.get("notes") || "").trim(),
-    };
-
-    (ENGLISH_UNAVAILABLE_CATEGORY_MAP[practiceType] || []).forEach((key) => {
-      (record as Record<string, unknown>)[key] = null;
-    });
-
-    if (record.totalScore === null) {
-      const values = ENGLISH_CATEGORIES.map((c) => record[c.key as keyof EnglishRecordDTO] as number | null).filter((v) =>
-        Number.isFinite(v)
-      ) as number[];
-      record.totalScore = values.length ? values.reduce((s, v) => s + v, 0) : null;
-    }
-
-    const hasCategoryScore = ENGLISH_CATEGORIES.some((c) => Number.isFinite(record[c.key as keyof EnglishRecordDTO] as number | null));
-    if (!record.practiceType || !record.practiceDate || (!Number.isFinite(record.totalScore) && !hasCategoryScore)) {
-      window.alert("請至少填寫練習類型、日期，並至少輸入一項英文成績。");
-      return;
-    }
-
-    savingRecordRef.current = true;
-    setSavingRecord(true);
-    try {
-      const res = await authFetch(user, "/api/english-records", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(record),
-      });
-
-      if (!res.ok) {
-        setStatus({ text: "新增英文練習紀錄失敗，請稍後再試。", type: "error" });
-        return;
-      }
-
-      const createdRecord = await res.json() as EnglishRecordDTO;
-      setRecords((current) => current.some((item) => item.id === createdRecord.id)
-        ? current
-        : [...current, createdRecord].sort((a, b) => a.practiceDate.localeCompare(b.practiceDate)));
-      onRecordsChanged();
-      formEl.reset();
-      setShowModal(false);
-      setStatus({ text: "已新增英文練習紀錄。", type: "success" });
-    } catch {
-      setStatus({ text: "新增英文練習紀錄時發生連線錯誤，請確認紀錄後再試。", type: "error" });
-    } finally {
-      savingRecordRef.current = false;
-      setSavingRecord(false);
-    }
-  }
-
   async function handleSaveRecord(formEl: HTMLFormElement, id: string) {
     const formData = new FormData(formEl);
     const toNum = (key: string) => {
@@ -285,25 +210,11 @@ export default function EnglishPracticeContent({
   }
 
   if (loading) {
-    return <div className="p-8 text-muted">載入中...</div>;
+    return <p className="score-empty-state">載入英文資料中…</p>;
   }
 
   return (
-    <div className="mobile-page">
-      <div className="mobile-page-header mb-6 flex flex-wrap items-start justify-between gap-4 border-b-4 border-ink bg-white py-5">
-        <div>
-          <h2 className="text-3xl font-extrabold sm:text-4xl">英文練習分析</h2>
-          <p className="mt-2 max-w-2xl text-muted">整理練習表現與題型得分，找出下一步可加強的方向。</p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setShowModal(true)}
-          className="border border-ink bg-ink px-5 py-2.5 font-bold text-white"
-        >
-          ＋ 新增練習紀錄
-        </button>
-      </div>
-
+    <div className="practice-english-section">
       {status && (
         <div
           className={`mb-5 border p-3.5 font-semibold ${
@@ -314,6 +225,8 @@ export default function EnglishPracticeContent({
         </div>
       )}
 
+      {section === "charts" && (
+        <>
       <section className="english-summary" aria-label="英文練習摘要">
         <SummaryMetric label="練習次數" value={String(records.length)} detail="已儲存的練習紀錄" />
         <SummaryMetric label="累積得分率" value={overallRate === null ? "—" : `${formatScore(overallRate)}%`} detail={`依 ${validTotalRecords.length} 筆有總分紀錄計算；不等於正確率`} />
@@ -428,6 +341,11 @@ export default function EnglishPracticeContent({
         </ul>
       </section>
 
+        </>
+      )}
+
+      {section === "history" && (
+        <>
       <EnglishQuestionTracker records={records} onSaved={refresh} />
 
       <section className="english-review-note">
@@ -440,7 +358,7 @@ export default function EnglishPracticeContent({
       </section>
 
       <section className="english-history">
-        <h2 className="text-xl font-bold">歷次紀錄與管理</h2>
+        <h3 className="text-lg font-bold">英文歷次紀錄明細</h3>
         <div className="mobile-table-wrap mt-4">
           <table className="mobile-table w-full border-collapse">
             <thead>
@@ -503,7 +421,10 @@ export default function EnglishPracticeContent({
                             <button type="button" onClick={() => { setEditingRecordId(null); setEditingPracticeTypes({}); }} className="mt-2 border border-line px-3 py-2 font-bold">取消</button>
                           </form>
                         ) : (
-                          <button type="button" onClick={() => { setEditingRecordId(record.id); setEditingPracticeTypes((current) => ({ ...current, [record.id]: record.practiceType })); }} className="border border-line px-3 py-2 font-bold text-primary">修改</button>
+                          <div className="flex flex-col gap-2">
+                            <button type="button" onClick={() => { setEditingRecordId(record.id); setEditingPracticeTypes((current) => ({ ...current, [record.id]: record.practiceType })); }} className="border border-line px-3 py-2 font-bold text-primary">修改</button>
+                            {onDeleteRecord && <button type="button" onClick={() => onDeleteRecord(record.id, record.practiceName)} className="border border-line px-3 py-2 font-bold text-[#8a2020]">刪除</button>}
+                          </div>
                         )}
                       </td>
                     </tr>
@@ -515,103 +436,7 @@ export default function EnglishPracticeContent({
         </div>
       </section>
 
-      {showModal && (
-        <div className="fixed inset-0 z-50 grid place-items-center">
-          <div className="absolute inset-0 bg-[rgba(14,23,42,0.5)]" onClick={() => setShowModal(false)} />
-          <div className="mobile-modal relative max-h-[calc(100vh-36px)] w-[min(1040px,calc(100%-24px))] overflow-auto border border-line bg-white p-6">
-            <div className="flex items-start justify-between gap-3">
-              <h2 className="text-2xl font-bold">新增英文練習紀錄</h2>
-              <button type="button" onClick={() => setShowModal(false)} aria-label="關閉" className="text-2xl">
-                ×
-              </button>
-            </div>
-
-            <form
-              className="mt-4"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void handleAddRecord(e.currentTarget);
-              }}
-            >
-              <div className="mobile-modal-grid grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <label className="flex flex-col gap-2 text-muted">
-                  練習類型
-                  <select
-                    name="practiceType"
-                    value={practiceTypeInput}
-                    onChange={(e) => setPracticeTypeInput(e.target.value)}
-                    className="border border-line px-3 py-2.5"
-                  >
-                    {ENGLISH_PRACTICE_TYPES.map((t) => (
-                      <option key={t.key} value={t.key}>
-                        {t.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="flex flex-col gap-2 text-muted">
-                  練習日期
-                  <input name="practiceDate" type="date" required className="border border-line px-3 py-2.5" />
-                </label>
-                <label className="flex flex-col gap-2 text-muted">
-                  練習名稱
-                  <input name="practiceName" type="text" placeholder={ENGLISH_PRACTICE_NAME_HINTS[practiceTypeInput as EnglishPracticeType]} className="border border-line px-3 py-2.5" />
-                </label>
-              </div>
-
-              <div className="mobile-modal-grid mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-                {ENGLISH_CATEGORIES.map((category) => {
-                  const unavailable = isUnavailableCategory(practiceTypeInput, category.key);
-                  return (
-                    <label key={category.key} className="flex flex-col gap-1.5 text-sm text-muted">
-                      {category.label}（滿分 {getEnglishCategoryMaxScore(category.key, practiceTypeInput)}）
-                      <input
-                        name={category.key}
-                        type="number"
-                        min={0}
-                        max={getEnglishCategoryMaxScore(category.key, practiceTypeInput)}
-                        step={0.1}
-                        disabled={unavailable}
-                        placeholder={unavailable ? "不適用" : ""}
-                        className="border border-line px-2.5 py-2 disabled:bg-[#f3f4f6]"
-                      />
-                    </label>
-                  );
-                })}
-              </div>
-
-              <label className="mt-4 flex flex-col gap-2 text-muted">
-                總分（最高 {ENGLISH_PRACTICE_TYPES.find((type) => type.key === practiceTypeInput)?.maxScore} 分，可不填，系統會自動加總）
-                <input name="totalScore" type="number" min={0} max={ENGLISH_PRACTICE_TYPES.find((type) => type.key === practiceTypeInput)?.maxScore} step={0.1} className="border border-line px-3 py-2.5" />
-              </label>
-
-              <fieldset className="mt-4 grid grid-cols-2 gap-3 border border-line p-3">
-                <legend className="px-1 font-bold text-ink">正確率（選填）</legend>
-                <label className="flex flex-col gap-1 text-sm text-muted">作答題數
-                  <input name="questionsAttempted" type="number" min={1} max={10000} step={1} className="border border-line px-2.5 py-2" />
-                </label>
-                <label className="flex flex-col gap-1 text-sm text-muted">答對題數
-                  <input name="questionsCorrect" type="number" min={0} max={10000} step={1} className="border border-line px-2.5 py-2" />
-                </label>
-                <p className="col-span-2 text-xs text-muted">需要同時輸入兩個數字；未填資料不會估算正確率。</p>
-              </fieldset>
-
-              <label className="mt-4 flex flex-col gap-2 text-muted">
-                備註
-                <textarea name="notes" rows={4} className="min-h-24 border border-line px-3 py-2.5" />
-              </label>
-
-              <div className="mt-4 flex flex-wrap gap-3">
-                <button type="submit" disabled={savingRecord} className="border border-ink bg-ink px-4 py-2.5 font-bold text-white disabled:cursor-wait disabled:opacity-60">
-                  {savingRecord ? "儲存中..." : "儲存紀錄"}
-                </button>
-                <button type="button" onClick={() => setShowModal(false)} className="border border-line bg-white px-4 py-2.5 font-bold text-primary">
-                  取消
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        </>
       )}
     </div>
   );

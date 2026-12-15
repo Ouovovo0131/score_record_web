@@ -2231,3 +2231,24 @@ a {
 .ypt-import-row > button { min-height: 2.6rem; border: 0; border-radius: 10px; padding: .5rem .7rem; background: #fee2e2; color: var(--color-danger); font-weight: 700; }
 .ypt-import-confirm { min-height: 2.8rem; border: 0; border-radius: 12px; background: var(--color-success); color: #fff; font-weight: 800; }
 @media (max-width: 640px) { .ypt-import-row { grid-template-columns: 1fr 1fr; } }
+
+/* Practice page restructure: all = subject charts; subject = rows -> chart -> history */
+.practice-chart-grid { display: grid; gap: 1rem; margin-top: 1rem; }
+.practice-chart-card { border: 1px solid var(--color-line); border-radius: var(--radius-card, 8px); background: #fff; padding: 1rem; min-width: 0; }
+.practice-chart-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .35rem 1rem; margin-bottom: .5rem; }
+.practice-chart-heading h3 { display: flex; align-items: center; gap: .5rem; color: var(--color-ink); font-weight: 800; }
+.practice-chart-heading p { color: var(--color-muted); font-size: .85rem; }
+.practice-section { margin-top: 2rem; }
+.practice-section-title { font-size: 1.25rem; font-weight: 800; color: var(--color-ink); margin-bottom: .75rem; }
+.practice-rows { margin-top: .75rem; border: 1px solid var(--color-line); border-radius: var(--radius-card, 8px); background: #fff; overflow: hidden; }
+.practice-row { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) auto auto; align-items: center; gap: .75rem; padding: .55rem .9rem; border-bottom: 1px solid var(--color-line); }
+.practice-row:last-child { border-bottom: 0; }
+.practice-row time { color: var(--color-muted); font-size: .85rem; white-space: nowrap; }
+.practice-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-ink); font-weight: 600; }
+.practice-row-name small { color: var(--color-muted); font-weight: 400; }
+.practice-row-score { white-space: nowrap; font-weight: 800; color: var(--color-ink); }
+.practice-english-section { min-width: 0; }
+@media (max-width: 640px) {
+  .practice-row { grid-template-columns: 5.6rem minmax(0, 1fr) auto; }
+  .practice-row .practice-corrected, .practice-row .practice-correction-pending { display: none; }
+}
