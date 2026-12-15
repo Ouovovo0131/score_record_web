@@ -103,15 +103,22 @@ export default function StudySessionTracker() {
     try {
       const bitmap = await createImageBitmap(file);
       const cropWidth = Math.floor(bitmap.width * 0.64);
-      const cropHeight = Math.floor(bitmap.height * 0.34);
-      async function makeVariant(threshold: boolean): Promise<Blob> {
+      // Subject rows start near 11% of the height and repeat every ~5%, so
+      // the top crop alone cuts off the 6th subject onward. A second band
+      // crop covers the lower rows; merging dedupes the overlap. A single
+      // tall crop was tested and OCR quality collapsed, so keep two bands.
+      const crops = [
+        { y: 0, height: Math.floor(bitmap.height * 0.34) },
+        { y: Math.floor(bitmap.height * 0.32), height: Math.floor(bitmap.height * 0.4) },
+      ];
+      async function makeVariant(threshold: boolean, crop: { y: number; height: number }): Promise<Blob> {
         const canvas = document.createElement("canvas");
         canvas.width = cropWidth * 2;
-        canvas.height = cropHeight * 2;
+        canvas.height = crop.height * 2;
         const context = canvas.getContext("2d");
         if (!context) throw new Error("Canvas unavailable");
         context.filter = "grayscale(1) invert(1) contrast(1.4)";
-        context.drawImage(bitmap, 0, 0, cropWidth, cropHeight, 0, 0, canvas.width, canvas.height);
+        context.drawImage(bitmap, 0, crop.y, cropWidth, crop.height, 0, 0, canvas.width, canvas.height);
         if (threshold) {
           const image = context.getImageData(0, 0, canvas.width, canvas.height);
           for (let i = 0; i < image.data.length; i += 4) {
@@ -142,10 +149,12 @@ export default function StudySessionTracker() {
       if (!tesseractWindow.Tesseract) throw new Error("OCR unavailable");
       const recognize = tesseractWindow.Tesseract.recognize.bind(tesseractWindow.Tesseract);
       const results = [];
-      for (const threshold of [false, true]) {
-        const blob = await makeVariant(threshold);
-        const result = await recognize(blob, "chi_tra+eng");
-        results.push(parseYptOcrText(result.data.text));
+      for (const crop of crops) {
+        for (const threshold of [false, true]) {
+          const blob = await makeVariant(threshold, crop);
+          const result = await recognize(blob, "chi_tra+eng");
+          results.push(parseYptOcrText(result.data.text));
+        }
       }
       const parsed = mergeYptResults(results);
       if (!parsed.rows.length) {
