@@ -103,6 +103,53 @@ function SubjectChart({ records, subjectKey }: { records: PracticeRecord[]; subj
   );
 }
 
+// 數A 每分鐘得分 = 總分 ÷ 作答時長（分鐘），看當時狀態與效率。
+// 沒有時長（或時長為 0）的紀錄不畫點，也不以 0 代替。
+function MathPaceChart({ records }: { records: PracticeRecord[] }) {
+  const mathRecords = records.filter((record) => record.subject === "math");
+  const points: TrendPoint[] = mathRecords
+    .filter((record) => record.totalScore !== null && record.durationMinutes !== null && record.durationMinutes > 0)
+    .slice()
+    .sort((a, b) => a.practiceDate.localeCompare(b.practiceDate))
+    .map((record) => ({
+      date: record.practiceDate,
+      value: (record.totalScore as number) / (record.durationMinutes as number),
+      name: record.practiceName || recordTypeLabel(record),
+    }));
+  const excluded = mathRecords.length - points.length;
+  const average = points.length ? points.reduce((sum, point) => sum + point.value, 0) / points.length : null;
+  const latest = points.length ? points[points.length - 1] : null;
+  return (
+    <section className="practice-chart-card" aria-label="數A每分鐘得分圖表">
+      <div className="practice-chart-heading">
+        <h3>
+          <span className="practice-subject-badge practice-subject-math">數A</span>
+          每分鐘得分趨勢（分/分鐘）
+        </h3>
+        <p>
+          {points.length} 筆有時長紀錄
+          {average !== null && <> · 平均 {average.toFixed(2)} 分/分鐘</>}
+          {latest !== null && <> · 最近 {latest.value.toFixed(2)} 分/分鐘（{latest.date}）</>}
+          {excluded > 0 && <> · {excluded} 筆無時長未畫入</>}
+        </p>
+      </div>
+      {points.length === 0 ? (
+        <p className="score-empty-state">尚無有作答時長的數A紀錄，新增練習時填時長（分鐘）後會顯示每分鐘得分趨勢。</p>
+      ) : (
+        <TrendChart
+          points={points}
+          color="#08777a"
+          valueDecimals={2}
+          valueSuffix=" 分/分鐘"
+          axisValueSuffix=""
+          referenceLine={average !== null ? { value: average, label: `平均 ${average.toFixed(2)}` } : undefined}
+          emptyMessage="尚無有作答時長的數A紀錄。"
+        />
+      )}
+    </section>
+  );
+}
+
 function PracticeContent() {
   const { user } = useAuth();
   const [subject, setSubject] = useState<Subject>("all");
@@ -289,7 +336,10 @@ function PracticeContent() {
                     recordsRevision={revision}
                   />
                 ) : (
-                  <SubjectChart records={periodRecords} subjectKey={subject} />
+                  <>
+                    <SubjectChart records={periodRecords} subjectKey={subject} />
+                    {subject === "math" && <MathPaceChart records={periodRecords} />}
+                  </>
                 )}
               </section>
 

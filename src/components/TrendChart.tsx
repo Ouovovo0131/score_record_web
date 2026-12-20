@@ -17,6 +17,8 @@ export function TrendChart({
   referenceLine,
   size = "default",
   valueSuffix = "",
+  valueDecimals,
+  axisValueSuffix,
 }: {
   points: TrendPoint[];
   color?: string;
@@ -26,7 +28,13 @@ export function TrendChart({
   referenceLine?: { value: number; label: string };
   size?: "default" | "large";
   valueSuffix?: string;
+  /** Fixed decimal places for axis/tooltip values (e.g. 2 for 分/分鐘). Defaults to formatScore. */
+  valueDecimals?: number;
+  /** Suffix for Y-axis labels; defaults to valueSuffix. Pass "" when the unit is in the heading. */
+  axisValueSuffix?: string;
 }) {
+  const formatValue = (value: number) =>
+    valueDecimals !== undefined ? value.toFixed(valueDecimals) : formatScore(value);
   if (!points.length) {
     return (
       <div className="mobile-chart grid min-h-[320px] place-items-center border border-line bg-white p-5 text-center text-muted">
@@ -41,7 +49,7 @@ export function TrendChart({
   const values = points.map((p) => p.value);
   const minValue = yAxisMin ?? Math.min(...values);
   const maxValue = yAxisMax ?? Math.max(...values);
-  const range = Math.max(maxValue - minValue, 1);
+  const range = maxValue - minValue || 1;
   const innerWidth = width - padding.left - padding.right;
   const innerHeight = height - padding.top - padding.bottom;
 
@@ -67,7 +75,7 @@ export function TrendChart({
             <g key={step}>
               <line x1={padding.left} y1={y} x2={width - padding.right} y2={y} stroke="var(--color-chart-grid)" strokeWidth={1} />
               <text x={padding.left - 10} y={y + 5} fill="var(--color-muted)" fontFamily="var(--font-mono)" fontSize={size === "large" ? 13 : 12} textAnchor="end">
-                {formatScore(value)}{valueSuffix}
+                {formatValue(value)}{axisValueSuffix ?? valueSuffix}
               </text>
             </g>
           );
@@ -106,13 +114,13 @@ export function TrendChart({
               stroke={color}
               strokeWidth={3}
               tabIndex={0}
-              aria-label={`${p.point.name ? `${p.point.name}，` : ""}${p.point.date}，${formatScore(p.point.value)}${valueSuffix || " 分"}`}
+              aria-label={`${p.point.name ? `${p.point.name}，` : ""}${p.point.date}，${formatValue(p.point.value)}${valueSuffix || " 分"}`}
             >
-              <title>{`${p.point.name ? `${p.point.name} · ` : ""}${p.point.date} · ${formatScore(p.point.value)}${valueSuffix || " 分"}`}</title>
+              <title>{`${p.point.name ? `${p.point.name} · ` : ""}${p.point.date} · ${formatValue(p.point.value)}${valueSuffix || " 分"}`}</title>
             </circle>
             {points.length <= 8 && (
               <text x={p.x} y={p.y - 13} fill="var(--color-primary)" fontFamily="var(--font-mono)" fontSize={13} fontWeight={700} textAnchor="middle">
-                {formatScore(p.point.value)}{valueSuffix}
+                {formatValue(p.point.value)}{valueSuffix}
               </text>
             )}
             {(index % dateLabelInterval === 0 || index === points.length - 1) && (
