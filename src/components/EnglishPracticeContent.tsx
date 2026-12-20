@@ -185,8 +185,9 @@ export default function EnglishPracticeContent({
       mixedScore: toNum("mixedScore"),
       translationScore: toNum("translationScore"),
       notes: String(formData.get("notes") || "").trim(),
-      questionsAttempted: toNum("questionsAttempted"),
-      questionsCorrect: toNum("questionsCorrect"),
+      // 作答/答對題數輸入格已移除，保留舊值不清除
+      questionsAttempted: records.find((item) => item.id === id)?.questionsAttempted ?? null,
+      questionsCorrect: records.find((item) => item.id === id)?.questionsCorrect ?? null,
     };
     (ENGLISH_UNAVAILABLE_CATEGORY_MAP[practiceType] || []).forEach((key) => {
       (record as Record<string, unknown>)[key] = null;
@@ -238,7 +239,7 @@ export default function EnglishPracticeContent({
         <SummaryMetric
           label="已記錄題目正確率"
           value={overallAccuracy === null ? "—" : `${formatScore(overallAccuracy)}%`}
-          detail={accuracyChange === null ? `${latestAccuracyRecord ? `最近一次 ${latestAccuracyRecord.questionsCorrect}/${latestAccuracyRecord.questionsAttempted} 題` : "輸入作答題數與答對題數後計算"}` : `近 30 天較前 30 天 ${accuracyChange > 0 ? "+" : ""}${formatScore(accuracyChange)} 個百分點`}
+          detail={accuracyChange === null ? `${latestAccuracyRecord ? `最近一次 ${latestAccuracyRecord.questionsCorrect}/${latestAccuracyRecord.questionsAttempted} 題` : "尚無作答題數資料"}` : `近 30 天較前 30 天 ${accuracyChange > 0 ? "+" : ""}${formatScore(accuracyChange)} 個百分點`}
           tone={accuracyChange === null || accuracyChange === 0 ? "neutral" : accuracyChange > 0 ? "positive" : "negative"}
         />
       </section>
@@ -406,12 +407,7 @@ export default function EnglishPracticeContent({
                         </td>
                       ))}
                       <td className="border-b border-[#edf2fa] px-3 py-3.5 align-top">
-                        {editing ? (
-                          <div className="flex flex-col gap-1">
-                            <input form={formId} name="questionsAttempted" type="number" min={1} max={10000} step={1} defaultValue={record.questionsAttempted ?? ""} placeholder="作答題數" className="w-24 border border-line px-2 py-1" aria-label="作答題數" />
-                            <input form={formId} name="questionsCorrect" type="number" min={0} max={record.questionsAttempted ?? 10000} step={1} defaultValue={record.questionsCorrect ?? ""} placeholder="答對題數" className="w-24 border border-line px-2 py-1" aria-label="答對題數" />
-                          </div>
-                        ) : record.questionsAttempted == null ? "—" : `${record.questionsAttempted} / ${record.questionsCorrect}`}
+                        {record.questionsAttempted == null ? "—" : `${record.questionsAttempted} / ${record.questionsCorrect}`}
                       </td>
                       <td className="border-b border-[#edf2fa] px-3 py-3.5 align-top">{editing ? <textarea form={formId} name="notes" defaultValue={record.notes} className="w-40 border border-line px-2 py-1" /> : record.notes || "—"}</td>
                       <td className="border-b border-[#edf2fa] px-3 py-3.5 align-top">
