@@ -229,7 +229,7 @@ export function MultiTrendChart({
     return padding.left + innerWidth * position;
   };
   return (
-    <div className="mobile-chart min-h-[320px] border border-line bg-white">
+    <div className="mobile-chart border border-line bg-white">
       <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={ariaLabel} className="block h-auto w-full">
         <line x1={padding.left} y1={padding.top} x2={padding.left} y2={height - padding.bottom} stroke="var(--color-outline)" strokeWidth={1} />
         <line x1={padding.left} y1={height - padding.bottom} x2={width - padding.right} y2={height - padding.bottom} stroke="var(--color-outline)" strokeWidth={1} />

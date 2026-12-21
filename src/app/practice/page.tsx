@@ -220,7 +220,6 @@ function ScienceSubjectsChart({ records }: { records: PracticeRecord[] }) {
           </ul>
           <MultiTrendChart
             series={series}
-            yAxisMin={0}
             alignByDate
             ariaLabel="自然各科得分趨勢，物理、化學、生物、地科各一條線"
             emptyMessage="尚無自然分科得分。"
