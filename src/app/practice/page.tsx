@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import EnglishPracticeContent from "@/components/EnglishPracticeContent";
 import PracticeRecordEditor, { type PracticeRecord, type PracticeSaveSummary } from "@/components/PracticeRecordEditor";
 import RequireAuth from "@/components/RequireAuth";
-import { TrendChart, type TrendPoint } from "@/components/TrendChart";
+import { MultiTrendChart, TrendChart, type MultiSeries, type TrendPoint } from "@/components/TrendChart";
 import { useAuth } from "@/context/AuthContext";
 import { authFetch } from "@/lib/auth-fetch";
 import { ENGLISH_PRACTICE_TYPES, formatScore } from "@/lib/data";
@@ -145,6 +145,87 @@ function MathPaceChart({ records }: { records: PracticeRecord[] }) {
           referenceLine={average !== null ? { value: average, label: `平均 ${average.toFixed(2)}` } : undefined}
           emptyMessage="尚無有作答時長的數A紀錄。"
         />
+      )}
+    </section>
+  );
+}
+
+const SCIENCE_PARTS = [
+  { key: "physics", label: "物理", color: "#b91c1c" },
+  { key: "chemistry", label: "化學", color: "#1d4ed8" },
+  { key: "biology", label: "生物", color: "#15803d" },
+  { key: "earthScience", label: "地科", color: "#b45309" },
+] as const;
+
+// 自然各科得分：物化生地各一條線，資料來自 practiceDetails.subScores。
+// 某筆紀錄沒填某科分數時，該科在該日期不畫點，也不以 0 代替。
+function ScienceSubjectsChart({ records }: { records: PracticeRecord[] }) {
+  const scienceRecords = records
+    .filter((record) => record.subject === "science")
+    .slice()
+    .sort((a, b) => a.practiceDate.localeCompare(b.practiceDate));
+  const subScoresOf = (record: PracticeRecord): Record<string, unknown> => {
+    const details = record.practiceDetails;
+    if (details === null || typeof details !== "object" || Array.isArray(details)) return {};
+    const subScores = (details as Record<string, unknown>).subScores;
+    return subScores !== null && typeof subScores === "object" && !Array.isArray(subScores)
+      ? (subScores as Record<string, unknown>)
+      : {};
+  };
+  const series: MultiSeries[] = SCIENCE_PARTS.map((part) => ({
+    key: part.key,
+    label: part.label,
+    color: part.color,
+    points: scienceRecords.flatMap((record) => {
+      const value = subScoresOf(record)[part.key];
+      if (typeof value !== "number" || !Number.isFinite(value)) return [];
+      return [{
+        date: record.practiceDate,
+        value,
+        name: `${record.practiceName || recordTypeLabel(record)} ${part.label}`,
+      }];
+    }),
+  }));
+  const withSubScores = scienceRecords.filter((record) =>
+    SCIENCE_PARTS.some((part) => typeof subScoresOf(record)[part.key] === "number"),
+  ).length;
+  const excluded = scienceRecords.length - withSubScores;
+  return (
+    <section className="practice-chart-card" aria-label="自然各科得分圖表">
+      <div className="practice-chart-heading">
+        <h3>
+          <span className="practice-subject-badge practice-subject-science">自然</span>
+          各科得分趨勢
+        </h3>
+        <p>
+          {withSubScores} 筆有分科資料
+          {excluded > 0 && <> · {excluded} 筆無分科分數未畫入</>}
+        </p>
+      </div>
+      {withSubScores === 0 ? (
+        <p className="score-empty-state">尚無自然分科得分，新增練習時填各科得分（選填）後會顯示物化生地四條趨勢線。</p>
+      ) : (
+        <>
+          <ul className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-sm font-bold" aria-label="圖例">
+            {series.map((item) => {
+              const latest = item.points.length ? item.points[item.points.length - 1] : null;
+              return (
+                <li key={item.key} className="flex items-center gap-1.5">
+                  <span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: item.color }} />
+                  <span style={{ color: item.color }}>{item.label}</span>
+                  {latest !== null && <span className="font-normal text-muted">最近 {formatScore(latest.value)} 分</span>}
+                </li>
+              );
+            })}
+          </ul>
+          <MultiTrendChart
+            series={series}
+            yAxisMin={0}
+            alignByDate
+            ariaLabel="自然各科得分趨勢，物理、化學、生物、地科各一條線"
+            emptyMessage="尚無自然分科得分。"
+          />
+        </>
       )}
     </section>
   );
@@ -339,6 +420,7 @@ function PracticeContent() {
                   <>
                     <SubjectChart records={periodRecords} subjectKey={subject} />
                     {subject === "math" && <MathPaceChart records={periodRecords} />}
+                    {subject === "science" && <ScienceSubjectsChart records={periodRecords} />}
                   </>
                 )}
               </section>

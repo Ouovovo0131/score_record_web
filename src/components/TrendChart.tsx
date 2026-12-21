@@ -139,6 +139,8 @@ export interface MultiSeries {
   key: string;
   color: string;
   points: TrendPoint[];
+  /** Human-readable series name, used in point tooltips/aria labels. */
+  label?: string;
 }
 
 export interface ReferenceLine {
@@ -153,6 +155,9 @@ export function MultiTrendChart({
   yAxisMin,
   yAxisMax,
   referenceLines = [],
+  ariaLabel = "英文練習總分成長曲線與各類型最高成績",
+  valueSuffix = " 分",
+  alignByDate = false,
 }: {
   series: MultiSeries[];
   emptyMessage?: string;
@@ -162,6 +167,16 @@ export function MultiTrendChart({
   yAxisMax?: number;
   /** Reference lines used to compare the current best score for each practice type. */
   referenceLines?: ReferenceLine[];
+  /** Accessible name for the chart. */
+  ariaLabel?: string;
+  /** Unit suffix shown in point tooltips (e.g. " 分"). */
+  valueSuffix?: string;
+  /**
+   * Align X positions by calendar date shared across series, so points from
+   * the same record/date line up vertically (e.g. 自然四科分數）. When false,
+   * points are spread by their order in the combined timeline (legacy).
+   */
+  alignByDate?: boolean;
 }) {
   const allValues = series.flatMap((s) => s.points.map((p) => p.value));
   if (!allValues.length) {
@@ -193,17 +208,29 @@ export function MultiTrendChart({
   const range = Math.max(axisMax - axisMin, 10);
   const innerWidth = width - padding.left - padding.right;
   const innerHeight = height - padding.top - padding.bottom;
-  const dateLabelInterval = Math.max(1, Math.ceil(timeline.length / 8));
+  const uniqueDates = [...new Set(timeline.map(({ point }) => point.date))].sort();
+  const dateIndices = new Map(uniqueDates.map((date, index) => [date, index]));
+  const dateLabelInterval = Math.max(1, Math.ceil((alignByDate ? uniqueDates.length : timeline.length) / 8));
   const gridSteps = [0, 1, 2, 3, 4];
   const yFor = (value: number) => padding.top + innerHeight - ((value - axisMin) / range) * innerHeight;
   const xFor = (point: TrendPoint) => {
+    if (alignByDate) {
+      const index = dateIndices.get(point.date) ?? 0;
+      const position = uniqueDates.length === 1 ? 0.5 : index / (uniqueDates.length - 1);
+      return padding.left + innerWidth * position;
+    }
     const index = pointIndices.get(point) ?? 0;
     const position = timeline.length === 1 ? 0.5 : index / (timeline.length - 1);
     return padding.left + innerWidth * position;
   };
+  const xForDate = (date: string) => {
+    const index = dateIndices.get(date) ?? 0;
+    const position = uniqueDates.length === 1 ? 0.5 : index / (uniqueDates.length - 1);
+    return padding.left + innerWidth * position;
+  };
   return (
     <div className="mobile-chart min-h-[320px] border border-line bg-white">
-      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="英文練習總分成長曲線與各類型最高成績" className="block h-auto w-full">
+      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={ariaLabel} className="block h-auto w-full">
         <line x1={padding.left} y1={padding.top} x2={padding.left} y2={height - padding.bottom} stroke="var(--color-outline)" strokeWidth={1} />
         <line x1={padding.left} y1={height - padding.bottom} x2={width - padding.right} y2={height - padding.bottom} stroke="var(--color-outline)" strokeWidth={1} />
         {gridSteps.map((step) => {
@@ -250,27 +277,42 @@ export function MultiTrendChart({
           });
           return (
             <g key={s.key}>
-              <polyline
-                fill="none"
-                stroke={s.color}
-                strokeWidth={4}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                points={plotted.map((p) => `${p.x},${p.y}`).join(" ")}
-              />
-              {plotted.map((p, index) => (
-                <g key={index}>
-                  <circle cx={p.x} cy={p.y} r={5.5} fill="#ffffff" stroke={s.color} strokeWidth={3} />
-                  {(pointIndices.get(p.point) ?? 0) % dateLabelInterval === 0 && (
-                    <text x={p.x} y={height - padding.bottom + 22} fill="var(--color-muted)" fontSize={12} textAnchor="middle">
-                      {compactDate(p.point.date)}
-                    </text>
-                  )}
-                </g>
-              ))}
+              {plotted.length > 1 && (
+                <polyline
+                  fill="none"
+                  stroke={s.color}
+                  strokeWidth={4}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  points={plotted.map((p) => `${p.x},${p.y}`).join(" ")}
+                />
+              )}
+              {plotted.map((p, index) => {
+                const tooltip = `${p.point.name ? `${p.point.name} · ` : s.label ? `${s.label} · ` : ""}${p.point.date} · ${formatScore(p.point.value)}${valueSuffix}`;
+                return (
+                  <g key={index}>
+                    <circle cx={p.x} cy={p.y} r={5.5} fill="#ffffff" stroke={s.color} strokeWidth={3} tabIndex={0} aria-label={tooltip}>
+                      <title>{tooltip}</title>
+                    </circle>
+                    {!alignByDate && (pointIndices.get(p.point) ?? 0) % dateLabelInterval === 0 && (
+                      <text x={p.x} y={height - padding.bottom + 22} fill="var(--color-muted)" fontSize={12} textAnchor="middle">
+                        {compactDate(p.point.date)}
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
             </g>
           );
         })}
+        {alignByDate &&
+          uniqueDates.map((date, index) =>
+            index % dateLabelInterval === 0 || index === uniqueDates.length - 1 ? (
+              <text key={date} x={xForDate(date)} y={height - padding.bottom + 22} fill="var(--color-muted)" fontSize={12} textAnchor="middle">
+                {compactDate(date)}
+              </text>
+            ) : null,
+          )}
       </svg>
     </div>
   );
