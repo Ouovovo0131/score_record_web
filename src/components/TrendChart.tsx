@@ -1,6 +1,77 @@
 "use client";
 
+import { useState, type MouseEvent } from "react";
 import { compactDate, formatScore } from "@/lib/data";
+
+/** A plotted point that can be tapped to temporarily reveal its score. */
+interface TappablePoint {
+  id: string;
+  x: number;
+  y: number;
+  /** Score text shown on tap, e.g. "82 分" / "64.4%" / "1.28 分/分鐘". Score only, no name/date. */
+  text: string;
+  color: string;
+}
+
+/**
+ * Pick the nearest point to a tap/click anywhere on the chart, so the
+ * effective tap target is much larger than the small circle itself and
+ * dense points still resolve to the closest one. Tapping far from every
+ * point, or tapping the selected point again, clears the label.
+ */
+function handleChartTap(
+  event: MouseEvent<SVGSVGElement>,
+  candidates: TappablePoint[],
+  width: number,
+  height: number,
+  selectedId: string | null,
+  setSelectedId: (id: string | null) => void,
+) {
+  const rect = event.currentTarget.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const x = ((event.clientX - rect.left) / rect.width) * width;
+  const y = ((event.clientY - rect.top) / rect.height) * height;
+  let nearest: TappablePoint | null = null;
+  let nearestDistance = Infinity;
+  for (const candidate of candidates) {
+    const distance = Math.hypot(candidate.x - x, candidate.y - y);
+    if (distance < nearestDistance) {
+      nearest = candidate;
+      nearestDistance = distance;
+    }
+  }
+  if (!nearest || nearestDistance > 90 || nearest.id === selectedId) {
+    setSelectedId(null);
+    return;
+  }
+  setSelectedId(nearest.id);
+}
+
+/** Temporary score bubble above the tapped point, clamped inside the chart. */
+function ScoreBubble({ point, width, height }: { point: TappablePoint; width: number; height: number }) {
+  const bubbleWidth = Math.max(56, point.text.length * 12 + 24);
+  const bubbleHeight = 36;
+  const bubbleX = Math.min(Math.max(point.x - bubbleWidth / 2, 4), width - bubbleWidth - 4);
+  let bubbleY = point.y - bubbleHeight - 16;
+  if (bubbleY < 4) bubbleY = point.y + 16;
+  bubbleY = Math.min(bubbleY, height - bubbleHeight - 4);
+  return (
+    <g pointerEvents="none">
+      <rect x={bubbleX} y={bubbleY} width={bubbleWidth} height={bubbleHeight} rx={9} fill="#111827" opacity={0.92} />
+      <text
+        x={bubbleX + bubbleWidth / 2}
+        y={bubbleY + bubbleHeight / 2 + 6}
+        fill="#ffffff"
+        fontFamily="var(--font-mono)"
+        fontSize={17}
+        fontWeight={700}
+        textAnchor="middle"
+      >
+        {point.text}
+      </text>
+    </g>
+  );
+}
 
 export interface TrendPoint {
   date: string;
@@ -35,6 +106,7 @@ export function TrendChart({
 }) {
   const formatValue = (value: number) =>
     valueDecimals !== undefined ? value.toFixed(valueDecimals) : formatScore(value);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   if (!points.length) {
     return (
       <div className="mobile-chart grid min-h-[320px] place-items-center border border-line bg-white p-5 text-center text-muted">
@@ -62,10 +134,25 @@ export function TrendChart({
   const gridSteps = [0, 1, 2, 3, 4];
   const dateLabelInterval = Math.max(1, Math.ceil(points.length / 8));
   const yFor = (value: number) => padding.top + innerHeight - ((value - minValue) / range) * innerHeight;
+  const tappable: TappablePoint[] = plotted.map((p, index) => ({
+    id: String(index),
+    x: p.x,
+    y: p.y,
+    text: `${formatValue(p.point.value)}${valueSuffix || " 分"}`,
+    color,
+  }));
+  const selected = tappable.find((p) => p.id === selectedId) ?? null;
 
   return (
     <div className={`mobile-chart trend-chart${size === "large" ? " trend-chart-large" : ""}`}>
-      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="成長曲線" className="block h-auto w-full">
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label="成長曲線，點選任一點顯示分數"
+        className="block h-auto w-full cursor-pointer"
+        style={{ touchAction: "manipulation" }}
+        onClick={(event) => handleChartTap(event, tappable, width, height, selectedId, setSelectedId)}
+      >
         <line x1={padding.left} y1={padding.top} x2={padding.left} y2={height - padding.bottom} stroke="var(--color-outline)" strokeWidth={1} />
         <line x1={padding.left} y1={height - padding.bottom} x2={width - padding.right} y2={height - padding.bottom} stroke="var(--color-outline)" strokeWidth={1} />
         {gridSteps.map((step) => {
@@ -106,23 +193,20 @@ export function TrendChart({
         />
         {plotted.map((p, index) => (
           <g key={index}>
+            <circle cx={p.x} cy={p.y} r={24} fill="transparent" />
             <circle
               cx={p.x}
               cy={p.y}
-              r={size === "large" ? 7 : 5.5}
-              fill="#ffffff"
+              r={selectedId === String(index) ? 9 : size === "large" ? 7 : 5.5}
+              fill={selectedId === String(index) ? color : "#ffffff"}
               stroke={color}
               strokeWidth={3}
               tabIndex={0}
-              aria-label={`${p.point.name ? `${p.point.name}，` : ""}${p.point.date}，${formatValue(p.point.value)}${valueSuffix || " 分"}`}
+              aria-label={tappable[index].text}
+              onFocus={() => setSelectedId(String(index))}
             >
-              <title>{`${p.point.name ? `${p.point.name} · ` : ""}${p.point.date} · ${formatValue(p.point.value)}${valueSuffix || " 分"}`}</title>
+              <title>{tappable[index].text}</title>
             </circle>
-            {points.length <= 8 && (
-              <text x={p.x} y={p.y - 13} fill="var(--color-primary)" fontFamily="var(--font-mono)" fontSize={13} fontWeight={700} textAnchor="middle">
-                {formatValue(p.point.value)}{valueSuffix}
-              </text>
-            )}
             {(index % dateLabelInterval === 0 || index === points.length - 1) && (
               <text x={p.x} y={height - padding.bottom + 24} fill="var(--color-muted)" fontSize={12} textAnchor="middle">
                 {compactDate(p.point.date)}
@@ -130,6 +214,7 @@ export function TrendChart({
             )}
           </g>
         ))}
+        {selected && <ScoreBubble point={selected} width={width} height={height} />}
       </svg>
     </div>
   );
@@ -178,6 +263,7 @@ export function MultiTrendChart({
    */
   alignByDate?: boolean;
 }) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const allValues = series.flatMap((s) => s.points.map((p) => p.value));
   if (!allValues.length) {
     return (
@@ -228,9 +314,30 @@ export function MultiTrendChart({
     const position = uniqueDates.length === 1 ? 0.5 : index / (uniqueDates.length - 1);
     return padding.left + innerWidth * position;
   };
+  const plottedSeries = series.map((s) => ({
+    series: s,
+    plotted: s.points.map((point, index) => ({
+      x: xFor(point),
+      y: yFor(point.value),
+      point,
+      id: `${s.key}-${index}`,
+      text: `${formatScore(point.value)}${valueSuffix}`,
+    })),
+  }));
+  const tappable: TappablePoint[] = plottedSeries.flatMap(({ series: s, plotted }) =>
+    plotted.map((p) => ({ id: p.id, x: p.x, y: p.y, text: p.text, color: s.color })),
+  );
+  const selected = tappable.find((p) => p.id === selectedId) ?? null;
   return (
     <div className="mobile-chart border border-line bg-white">
-      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={ariaLabel} className="block h-auto w-full">
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label={`${ariaLabel}，點選任一點顯示分數`}
+        className="block h-auto w-full cursor-pointer"
+        style={{ touchAction: "manipulation" }}
+        onClick={(event) => handleChartTap(event, tappable, width, height, selectedId, setSelectedId)}
+      >
         <line x1={padding.left} y1={padding.top} x2={padding.left} y2={height - padding.bottom} stroke="var(--color-outline)" strokeWidth={1} />
         <line x1={padding.left} y1={height - padding.bottom} x2={width - padding.right} y2={height - padding.bottom} stroke="var(--color-outline)" strokeWidth={1} />
         {gridSteps.map((step) => {
@@ -268,13 +375,8 @@ export function MultiTrendChart({
             </text>
           </g>
         ))}
-        {series.map((s) => {
-          if (!s.points.length) return null;
-          const plotted = s.points.map((point) => {
-            const x = xFor(point);
-            const y = yFor(point.value);
-            return { x, y, point };
-          });
+        {plottedSeries.map(({ series: s, plotted }) => {
+          if (!plotted.length) return null;
           return (
             <g key={s.key}>
               {plotted.length > 1 && (
@@ -287,21 +389,29 @@ export function MultiTrendChart({
                   points={plotted.map((p) => `${p.x},${p.y}`).join(" ")}
                 />
               )}
-              {plotted.map((p, index) => {
-                const tooltip = `${p.point.name ? `${p.point.name} · ` : s.label ? `${s.label} · ` : ""}${p.point.date} · ${formatScore(p.point.value)}${valueSuffix}`;
-                return (
-                  <g key={index}>
-                    <circle cx={p.x} cy={p.y} r={5.5} fill="#ffffff" stroke={s.color} strokeWidth={3} tabIndex={0} aria-label={tooltip}>
-                      <title>{tooltip}</title>
-                    </circle>
-                    {!alignByDate && (pointIndices.get(p.point) ?? 0) % dateLabelInterval === 0 && (
-                      <text x={p.x} y={height - padding.bottom + 22} fill="var(--color-muted)" fontSize={12} textAnchor="middle">
-                        {compactDate(p.point.date)}
-                      </text>
-                    )}
-                  </g>
-                );
-              })}
+              {plotted.map((p) => (
+                <g key={p.id}>
+                  <circle cx={p.x} cy={p.y} r={24} fill="transparent" />
+                  <circle
+                    cx={p.x}
+                    cy={p.y}
+                    r={selectedId === p.id ? 9 : 5.5}
+                    fill={selectedId === p.id ? s.color : "#ffffff"}
+                    stroke={s.color}
+                    strokeWidth={3}
+                    tabIndex={0}
+                    aria-label={p.text}
+                    onFocus={() => setSelectedId(p.id)}
+                  >
+                    <title>{p.text}</title>
+                  </circle>
+                  {!alignByDate && (pointIndices.get(p.point) ?? 0) % dateLabelInterval === 0 && (
+                    <text x={p.x} y={height - padding.bottom + 22} fill="var(--color-muted)" fontSize={12} textAnchor="middle">
+                      {compactDate(p.point.date)}
+                    </text>
+                  )}
+                </g>
+              ))}
             </g>
           );
         })}
@@ -313,6 +423,7 @@ export function MultiTrendChart({
               </text>
             ) : null,
           )}
+        {selected && <ScoreBubble point={selected} width={width} height={height} />}
       </svg>
     </div>
   );
