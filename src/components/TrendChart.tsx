@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type MouseEvent } from "react";
+import { useState, type FocusEvent, type MouseEvent } from "react";
 import { compactDate, formatScore } from "@/lib/data";
 
 /** A plotted point that can be tapped to temporarily reveal its score. */
@@ -45,6 +45,29 @@ function handleChartTap(
     return;
   }
   setSelectedId(nearest.id);
+}
+
+/**
+ * Reveal the score when a point receives keyboard focus (tabbing).
+ * Mouse/touch clicks also focus the circle before the click event bubbles
+ * to the chart's tap handler; selecting here too would make that handler
+ * see the point as already selected and toggle it straight back off, so a
+ * precise click on the circle center would never show the bubble. Only
+ * keyboard-style focus (:focus-visible) selects here; pointer clicks are
+ * handled solely by handleChartTap.
+ */
+function handlePointFocus(
+  event: FocusEvent<SVGCircleElement>,
+  id: string,
+  setSelectedId: (id: string | null) => void,
+) {
+  let keyboardFocus = false;
+  try {
+    keyboardFocus = event.currentTarget.matches(":focus-visible");
+  } catch {
+    keyboardFocus = false;
+  }
+  if (keyboardFocus) setSelectedId(id);
 }
 
 /** Temporary score bubble above the tapped point, clamped inside the chart. */
@@ -203,7 +226,7 @@ export function TrendChart({
               strokeWidth={3}
               tabIndex={0}
               aria-label={tappable[index].text}
-              onFocus={() => setSelectedId(String(index))}
+              onFocus={(event) => handlePointFocus(event, String(index), setSelectedId)}
             >
               <title>{tappable[index].text}</title>
             </circle>
@@ -401,7 +424,7 @@ export function MultiTrendChart({
                     strokeWidth={3}
                     tabIndex={0}
                     aria-label={p.text}
-                    onFocus={() => setSelectedId(p.id)}
+                    onFocus={(event) => handlePointFocus(event, p.id, setSelectedId)}
                   >
                     <title>{p.text}</title>
                   </circle>
