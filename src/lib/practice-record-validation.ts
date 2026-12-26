@@ -1,9 +1,11 @@
 import { Prisma } from "@prisma/client";
 import {
+  defaultTranslationMaxScore,
   ENGLISH_CATEGORIES,
   ENGLISH_PRACTICE_TYPES,
   ENGLISH_UNAVAILABLE_CATEGORY_MAP,
   getEnglishCategoryMaxScore,
+  storedTranslationMaxScore,
 } from "@/lib/data";
 import { isDateKey } from "@/lib/learning-validation";
 
@@ -103,8 +105,20 @@ function optionalBoolean(value: unknown, label: string): string | null {
 
 function validateDetails(subject: PracticeSubject, value: unknown): string | null {
   if (value === undefined || value === null) return null;
-  if (subject === "english") return "英文紀錄不接受此專屬欄位。";
   if (!isRecord(value)) return "專屬欄位格式錯誤。";
+
+  if (subject === "english") {
+    // 英文只接受翻譯自訂滿分，其餘專屬欄位不接受。
+    if (Object.keys(value).some((key) => key !== "translationMaxScore")) {
+      return "英文專屬資料包含無效欄位。";
+    }
+    const max = value.translationMaxScore;
+    if (max !== undefined && max !== null &&
+      (typeof max !== "number" || !Number.isFinite(max) || max <= 0 || max > 1000)) {
+      return "翻譯滿分必須是正數。";
+    }
+    return null;
+  }
 
   if (subject === "math") {
     const { grade, choiceScore, mixedScore, carelessCount, errorTags } = value;
@@ -155,6 +169,10 @@ function validateDetails(subject: PracticeSubject, value: unknown): string | nul
 
 function cleanDetails(subject: PracticeSubject, value: unknown): Prisma.InputJsonObject | null {
   if (!isRecord(value)) return null;
+  if (subject === "english") {
+    const max = storedTranslationMaxScore(value);
+    return max !== null ? { translationMaxScore: max } : null;
+  }
   if (subject === "math") {
     const details: Record<string, unknown> = {};
     for (const key of ["grade", "choiceScore", "mixedScore", "carelessCount"] as const) {
@@ -244,12 +262,19 @@ export function parsePracticeRecordInput(
   const englishScores: Record<string, number | null> = {};
   let englishTotal = 0;
   let hasEnglishScore = false;
+  let englishTotalMax: number | null = null;
   if (subject === "english") {
     const practiceType = ENGLISH_PRACTICE_TYPES.find(({ key }) => key === kind.value);
     if (!practiceType) return { ok: false, error: "練習類型欄位無效。" };
+    const translationUnavailable =
+      ENGLISH_UNAVAILABLE_CATEGORY_MAP[kind.value as keyof typeof ENGLISH_UNAVAILABLE_CATEGORY_MAP]?.includes("translationScore") ?? false;
+    const translationMax = storedTranslationMaxScore(body.practiceDetails) ?? defaultTranslationMaxScore(kind.value);
+    englishTotalMax = translationUnavailable
+      ? practiceType.maxScore
+      : practiceType.maxScore - defaultTranslationMaxScore(kind.value) + translationMax;
     if (body.totalScore !== undefined && body.totalScore !== null && body.totalScore !== "" &&
-      typeof body.totalScore === "number" && body.totalScore > practiceType.maxScore) {
-      return { ok: false, error: `總分不可超過 ${practiceType.maxScore} 分。` };
+      typeof body.totalScore === "number" && body.totalScore > englishTotalMax) {
+      return { ok: false, error: `總分不可超過 ${englishTotalMax} 分。` };
     }
     for (const category of ENGLISH_CATEGORIES) {
       const value = body[category.key];
@@ -260,8 +285,11 @@ export function parsePracticeRecordInput(
         return { ok: false, error: `${category.label}不適用於此練習類型。` };
       }
       const score = readOptionalNumber(value);
-      if (score !== null && score > getEnglishCategoryMaxScore(category.key, kind.value)) {
-        return { ok: false, error: `${category.label}超過此類型上限。` };
+      const categoryMax = category.key === "translationScore"
+        ? translationMax
+        : getEnglishCategoryMaxScore(category.key, kind.value);
+      if (score !== null && score > categoryMax) {
+        return { ok: false, error: category.key === "translationScore" ? "翻譯得分不可超過翻譯滿分。" : `${category.label}超過此類型上限。` };
       }
       englishScores[category.key] = score;
       if (score !== null) {
@@ -277,12 +305,11 @@ export function parsePracticeRecordInput(
   const totalScore = subject === "english" && suppliedTotal === null && hasEnglishScore
     ? englishTotal
     : suppliedTotal;
-  const maxScore = ENGLISH_PRACTICE_TYPES.find(({ key }) => key === kind.value)?.maxScore;
   if (subject === "english" && totalScore === null && !hasEnglishScore) {
     return { ok: false, error: "請至少輸入總分或一項英文題型得分。" };
   }
-  if (subject === "english" && totalScore !== null && totalScore > (maxScore ?? 80)) {
-    return { ok: false, error: `總分不可超過 ${maxScore ?? 80} 分。` };
+  if (subject === "english" && totalScore !== null && totalScore > (englishTotalMax ?? 80)) {
+    return { ok: false, error: `總分不可超過 ${englishTotalMax ?? 80} 分。` };
   }
   const isCorrected = body.isCorrected === true;
   const correctedAt = isCorrected

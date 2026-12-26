@@ -7,10 +7,11 @@ import { TrendChart } from "@/components/TrendChart";
 import EnglishQuestionTracker from "@/components/EnglishQuestionTracker";
 import { questionAccuracy } from "@/lib/analytics";
 import {
+  effectiveTranslationMaxScore,
+  englishRecordMaxScore,
   formatScore,
   ENGLISH_CATEGORIES,
   ENGLISH_PRACTICE_TYPES,
-  ENGLISH_PRACTICE_NAME_HINTS,
   ENGLISH_UNAVAILABLE_CATEGORY_MAP,
   getEnglishCategoryMaxScore,
 } from "@/lib/data";
@@ -54,11 +55,13 @@ export default function EnglishPracticeContent({
   recordsRevision,
   section,
   onDeleteRecord,
+  onEditRecord,
 }: {
   onRecordsChanged: () => void;
   recordsRevision: number;
   section: "charts" | "history";
   onDeleteRecord?: (id: string, practiceName: string) => void;
+  onEditRecord?: (id: string) => void;
 }) {
   const { user } = useAuth();
   const [records, setRecords] = useState<EnglishRecordDTO[]>([]);
@@ -67,8 +70,6 @@ export default function EnglishPracticeContent({
   const [status, setStatus] = useState<{ text: string; type: "success" | "error" } | null>(null);
   const [trendWindow, setTrendWindow] = useState<"all" | "5" | "10" | "30d" | "7d">("all");
   const [trendType, setTrendType] = useState<"all" | EnglishPracticeType>("all");
-  const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
-  const [editingPracticeTypes, setEditingPracticeTypes] = useState<Record<string, string>>({});
 
   useEffect(() => {
     Promise.all([
@@ -105,8 +106,7 @@ export default function EnglishPracticeContent({
   const validTotalRecords = records.filter((record) =>
     ENGLISH_PRACTICE_TYPES.some((type) => type.key === record.practiceType) && Number.isFinite(record.totalScore)
   );
-  const maximumScore = (record: EnglishRecordDTO) =>
-    ENGLISH_PRACTICE_TYPES.find((type) => type.key === record.practiceType)?.maxScore ?? 0;
+  const maximumScore = (record: EnglishRecordDTO) => englishRecordMaxScore(record);
   const scoreRate = (items: EnglishRecordDTO[]) => {
     const possible = items.reduce((sum, record) => sum + maximumScore(record), 0);
     return possible > 0
@@ -134,7 +134,9 @@ export default function EnglishPracticeContent({
       Number.isFinite(record[category.key as keyof EnglishRecordDTO] as number | null)
     );
     const possible = entries.reduce(
-      (sum, record) => sum + getEnglishCategoryMaxScore(category.key, record.practiceType),
+      (sum, record) => sum + (category.key === "translationScore"
+        ? effectiveTranslationMaxScore(record)
+        : getEnglishCategoryMaxScore(category.key, record.practiceType)),
       0
     );
     const earned = entries.reduce(
@@ -163,52 +165,6 @@ export default function EnglishPracticeContent({
       const rate = scoreRate(dayRecords) ?? 0;
       return { date, value: rate, name: `${dayRecords.length} 次練習` };
     });
-
-  async function handleSaveRecord(formEl: HTMLFormElement, id: string) {
-    const formData = new FormData(formEl);
-    const toNum = (key: string) => {
-      const value = formData.get(key);
-      if (value === null || value === "") return null;
-      const number = Number(value);
-      return Number.isFinite(number) ? number : null;
-    };
-    const practiceType = String(formData.get("practiceType") || "");
-    const record: Partial<EnglishRecordDTO> = {
-      practiceType,
-      practiceDate: String(formData.get("practiceDate") || ""),
-      practiceName: String(formData.get("practiceName") || "").trim(),
-      vocabularyScore: toNum("vocabularyScore"),
-      clozeScore: toNum("clozeScore"),
-      contextScore: toNum("contextScore"),
-      structureScore: toNum("structureScore"),
-      readingScore: toNum("readingScore"),
-      mixedScore: toNum("mixedScore"),
-      translationScore: toNum("translationScore"),
-      notes: String(formData.get("notes") || "").trim(),
-      // 作答/答對題數輸入格已移除，保留舊值不清除
-      questionsAttempted: records.find((item) => item.id === id)?.questionsAttempted ?? null,
-      questionsCorrect: records.find((item) => item.id === id)?.questionsCorrect ?? null,
-    };
-    (ENGLISH_UNAVAILABLE_CATEGORY_MAP[practiceType] || []).forEach((key) => {
-      (record as Record<string, unknown>)[key] = null;
-    });
-    const scores = ENGLISH_CATEGORIES.map(({ key }) => record[key as keyof EnglishRecordDTO] as number | null)
-      .filter(Number.isFinite) as number[];
-    record.totalScore = scores.length ? scores.reduce((sum, score) => sum + score, 0) : null;
-    const response = await authFetch(user, `/api/english-records/${id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(record),
-    });
-    if (!response.ok) {
-      setStatus({ text: "修改英文紀錄失敗，請稍後再試。", type: "error" });
-      return;
-    }
-    await refresh();
-    setEditingRecordId(null);
-    setEditingPracticeTypes({});
-    setStatus({ text: "已儲存英文紀錄。", type: "success" });
-  }
 
   if (loading) {
     return <p className="score-empty-state">載入英文資料中…</p>;
@@ -364,7 +320,7 @@ export default function EnglishPracticeContent({
           <table className="mobile-table w-full border-collapse">
             <thead>
               <tr>
-                {["日期", "練習類型", "練習名稱", "總分", "得分率", ...ENGLISH_CATEGORIES.map((category) => category.label), "作答 / 答對", "備註", "操作"].map((h) => (
+                {["日期", "練習類型", "練習名稱", "總分", "得分率", ...ENGLISH_CATEGORIES.map((category) => category.label), "訂正", "作答 / 答對", "備註", "操作"].map((h) => (
                   <th key={h} className="border-b border-line bg-[#f9fafb] px-3 py-3.5 text-left font-bold text-muted">
                     {h}
                   </th>
@@ -374,7 +330,7 @@ export default function EnglishPracticeContent({
             <tbody>
               {records.length === 0 ? (
                 <tr>
-                  <td colSpan={ENGLISH_CATEGORIES.length + 9} className="px-3 py-6 text-center text-muted">
+                  <td colSpan={ENGLISH_CATEGORIES.length + 10} className="px-3 py-6 text-center text-muted">
                     目前還沒有任何英文練習紀錄。
                   </td>
                 </tr>
@@ -382,15 +338,11 @@ export default function EnglishPracticeContent({
                 records
                   .slice()
                   .reverse()
-                  .map((record) => {
-                    const editing = editingRecordId === record.id;
-                    const formId = `edit-english-${record.id}`;
-                    const editingType = editingPracticeTypes[record.id] || record.practiceType;
-                    return (
+                  .map((record) => (
                     <tr key={record.id} className="hover:bg-[#f9fafb]">
-                      <td className="border-b border-[#edf2fa] px-3 py-3.5 align-top">{editing ? <input form={formId} name="practiceDate" type="date" defaultValue={record.practiceDate} className="w-32 border border-line px-2 py-1" /> : record.practiceDate}</td>
-                      <td className="border-b border-[#edf2fa] px-3 py-3.5 align-top">{editing ? <select form={formId} name="practiceType" value={editingType} onChange={(event) => setEditingPracticeTypes((current) => ({ ...current, [record.id]: event.target.value }))} className="border border-line px-2 py-1">{ENGLISH_PRACTICE_TYPES.map((type) => <option key={type.key} value={type.key}>{type.label}</option>)}</select> : getPracticeTypeLabel(record.practiceType)}</td>
-                      <td className="border-b border-[#edf2fa] px-3 py-3.5 align-top">{editing ? <input form={formId} name="practiceName" defaultValue={record.practiceName} placeholder={ENGLISH_PRACTICE_NAME_HINTS[editingType as EnglishPracticeType]} className="w-32 border border-line px-2 py-1" /> : record.practiceName}</td>
+                      <td className="border-b border-[#edf2fa] px-3 py-3.5 align-top">{record.practiceDate}</td>
+                      <td className="border-b border-[#edf2fa] px-3 py-3.5 align-top">{getPracticeTypeLabel(record.practiceType)}</td>
+                      <td className="border-b border-[#edf2fa] px-3 py-3.5 align-top">{record.practiceName}</td>
                       <td className="border-b border-[#edf2fa] px-3 py-3.5 align-top">{formatMaybeNumber(record.totalScore)}</td>
                       <td className="border-b border-[#edf2fa] px-3 py-3.5 align-top">
                         {Number.isFinite(record.totalScore) && maximumScore(record) > 0
@@ -399,33 +351,32 @@ export default function EnglishPracticeContent({
                       </td>
                       {ENGLISH_CATEGORIES.map((category) => (
                         <td key={category.key} className="border-b border-[#edf2fa] px-3 py-3.5 align-top">
-                          {isUnavailableCategory(editing ? editingType : record.practiceType, category.key)
+                          {isUnavailableCategory(record.practiceType, category.key)
                             ? "-"
-                            : editing
-                              ? <input form={formId} name={category.key} type="number" min={0} max={getEnglishCategoryMaxScore(category.key, editingType)} step={0.1} defaultValue={record[category.key as keyof EnglishRecordDTO] as number | null ?? ""} className="w-20 border border-line px-2 py-1" aria-label={category.label} />
+                            : category.key === "translationScore" && Number.isFinite(record.translationScore)
+                              ? `${formatScore(record.translationScore as number)} / ${formatScore(effectiveTranslationMaxScore(record))}`
                               : formatMaybeNumber(record[category.key as keyof EnglishRecordDTO] as number | null)}
                         </td>
                       ))}
                       <td className="border-b border-[#edf2fa] px-3 py-3.5 align-top">
+                        {record.isCorrected === true
+                          ? <span className="practice-corrected">已訂正</span>
+                          : record.isCorrected === false
+                            ? <span className="practice-correction-pending">未訂正</span>
+                            : "—"}
+                      </td>
+                      <td className="border-b border-[#edf2fa] px-3 py-3.5 align-top">
                         {record.questionsAttempted == null ? "—" : `${record.questionsAttempted} / ${record.questionsCorrect}`}
                       </td>
-                      <td className="border-b border-[#edf2fa] px-3 py-3.5 align-top">{editing ? <textarea form={formId} name="notes" defaultValue={record.notes} className="w-40 border border-line px-2 py-1" /> : record.notes || "—"}</td>
+                      <td className="border-b border-[#edf2fa] px-3 py-3.5 align-top">{record.notes || "—"}</td>
                       <td className="border-b border-[#edf2fa] px-3 py-3.5 align-top">
-                        {editing ? (
-                          <form id={formId} onSubmit={(event) => { event.preventDefault(); handleSaveRecord(event.currentTarget, record.id); }}>
-                            <button type="submit" className="border border-ink bg-ink px-3 py-2 font-bold text-white">儲存</button>
-                            <button type="button" onClick={() => { setEditingRecordId(null); setEditingPracticeTypes({}); }} className="mt-2 border border-line px-3 py-2 font-bold">取消</button>
-                          </form>
-                        ) : (
-                          <div className="flex flex-col gap-2">
-                            <button type="button" onClick={() => { setEditingRecordId(record.id); setEditingPracticeTypes((current) => ({ ...current, [record.id]: record.practiceType })); }} className="border border-line px-3 py-2 font-bold text-primary">修改</button>
-                            {onDeleteRecord && <button type="button" onClick={() => onDeleteRecord(record.id, record.practiceName)} className="border border-line px-3 py-2 font-bold text-[#8a2020]">刪除</button>}
-                          </div>
-                        )}
+                        <div className="flex flex-col gap-2">
+                          {onEditRecord && <button type="button" onClick={() => onEditRecord(record.id)} className="border border-line px-3 py-2 font-bold text-primary">編輯</button>}
+                          {onDeleteRecord && <button type="button" onClick={() => onDeleteRecord(record.id, record.practiceName)} className="border border-line px-3 py-2 font-bold text-[#8a2020]">刪除</button>}
+                        </div>
                       </td>
                     </tr>
-                  );
-                  })
+                  ))
               )}
             </tbody>
           </table>

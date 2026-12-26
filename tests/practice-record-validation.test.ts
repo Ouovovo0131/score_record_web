@@ -136,3 +136,62 @@ test("required fields, invalid dates, negative numbers, and grade limits are rej
   });
   assert.match(!invalidGrade.ok ? invalidGrade.error : "", /級分/);
 });
+
+test("haohao records store the 複習講義 label and a custom translation max", () => {
+  const parsed = parsePracticeRecordInput({
+    ...common,
+    subject: "english",
+    practiceKind: "haohao",
+    translationScore: 18,
+    practiceDetails: { translationMaxScore: 24 },
+    isCorrected: true,
+    correctedAt: "2026-12-26",
+  });
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) {
+    assert.equal(parsed.data.practiceType, "haohao");
+    assert.equal(parsed.data.practiceKind, "複習講義");
+    assert.deepEqual(parsed.data.practiceDetails, { translationMaxScore: 24 });
+    assert.equal(parsed.data.isCorrected, true);
+  }
+
+  const overMax = parsePracticeRecordInput({
+    ...common,
+    subject: "english",
+    practiceKind: "haohao",
+    translationScore: 25,
+    practiceDetails: { translationMaxScore: 24 },
+  });
+  assert.match(!overMax.ok ? overMax.error : "", /翻譯得分不可超過翻譯滿分/);
+});
+
+test("custom translation max adjusts the English total-score ceiling", () => {
+  // 妙妙卷預設總滿分 80（翻譯 8）；翻譯滿分改 24 後總滿分 96。
+  const parsed = parsePracticeRecordInput({
+    ...common,
+    subject: "english",
+    practiceKind: "miaomiao",
+    totalScore: 90,
+    translationScore: 20,
+    practiceDetails: { translationMaxScore: 24 },
+  });
+  assert.equal(parsed.ok, true);
+
+  const tooHighTotal = parsePracticeRecordInput({
+    ...common,
+    subject: "english",
+    practiceKind: "miaomiao",
+    totalScore: 97,
+    practiceDetails: { translationMaxScore: 24 },
+  });
+  assert.match(!tooHighTotal.ok ? tooHighTotal.error : "", /總分不可超過 96/);
+
+  const invalidMax = parsePracticeRecordInput({
+    ...common,
+    subject: "english",
+    practiceKind: "miaomiao",
+    translationScore: 5,
+    practiceDetails: { translationMaxScore: 0 },
+  });
+  assert.match(!invalidMax.ok ? invalidMax.error : "", /翻譯滿分必須是正數/);
+});

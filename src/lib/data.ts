@@ -209,7 +209,7 @@ export const ENGLISH_PRACTICE_TYPES = [
   { key: "miaomiao", label: "妙妙卷", maxScore: 80, color: "#5b62a8" },
   { key: "pastPaper", label: "歷屆試題", maxScore: 80, color: "#7886a4" },
   { key: "cloze", label: "克漏字", maxScore: 28, color: "#638b7c" },
-  { key: "haohao", label: "好好學", maxScore: 65, color: "#9b806c" },
+  { key: "haohao", label: "複習講義", maxScore: 65, color: "#9b806c" },
 ] as const;
 
 export type EnglishPracticeType = (typeof ENGLISH_PRACTICE_TYPES)[number]["key"];
@@ -259,12 +259,57 @@ export type EnglishRecordInput = {
   readingScore?: number | null;
   mixedScore?: number | null;
   translationScore?: number | null;
+  translationMaxScore?: number | null;
+  practiceDetails?: { translationMaxScore?: number | null } | null;
   notes?: string;
 };
 
 export function getEnglishCategoryMaxScore(categoryKey: string, practiceType: string): number {
   const category = ENGLISH_CATEGORIES.find((item) => item.key === categoryKey);
   return category?.maxScoreByType?.[practiceType as EnglishPracticeType] ?? category?.maxScore ?? 0;
+}
+
+// 翻譯滿分可逐筆自訂，存在 practiceDetails.translationMaxScore（不需改 DB schema）。
+// 舊紀錄沒有存自訂滿分：複習講義（haohao）舊紀錄的翻譯滿分一律 24，
+// 其他類型沿用該類型預設（8）。新紀錄預填值同此預設，使用者可改。
+export const LEGACY_TRANSLATION_MAX_SCORE = 24;
+
+export function defaultTranslationMaxScore(practiceType: string): number {
+  return getEnglishCategoryMaxScore("translationScore", practiceType);
+}
+
+export function storedTranslationMaxScore(practiceDetails: unknown): number | null {
+  if (practiceDetails === null || typeof practiceDetails !== "object" || Array.isArray(practiceDetails)) return null;
+  const value = (practiceDetails as Record<string, unknown>).translationMaxScore;
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+export function effectiveTranslationMaxScore(record: {
+  practiceType: string;
+  translationScore?: number | null;
+  practiceDetails?: unknown;
+}): number {
+  const stored = storedTranslationMaxScore(record.practiceDetails);
+  if (stored !== null) return stored;
+  if (record.practiceType === "haohao" && record.translationScore !== null && record.translationScore !== undefined) {
+    return LEGACY_TRANSLATION_MAX_SCORE;
+  }
+  return defaultTranslationMaxScore(record.practiceType);
+}
+
+// 整筆紀錄的總分滿分：類型滿分扣掉預設翻譯滿分、加上該筆自訂翻譯滿分。
+// 沒有自訂滿分的舊紀錄維持類型滿分（複習講義 65 已含翻譯 24）。
+export function englishRecordMaxScore(record: {
+  practiceType: string;
+  translationScore?: number | null;
+  practiceDetails?: unknown;
+}): number {
+  const type = ENGLISH_PRACTICE_TYPES.find((item) => item.key === record.practiceType);
+  if (!type) return 0;
+  if (ENGLISH_UNAVAILABLE_CATEGORY_MAP[record.practiceType]?.includes("translationScore")) return type.maxScore;
+  const stored = storedTranslationMaxScore(record.practiceDetails);
+  if (stored === null) return type.maxScore;
+  return type.maxScore - defaultTranslationMaxScore(record.practiceType) + stored;
 }
 
 export function validateEnglishRecordInput(body: Record<string, unknown>): string | null {
@@ -303,21 +348,39 @@ export function validateEnglishRecordInput(body: Record<string, unknown>): strin
     }
   }
 
+  const rawTranslationMax = body.translationMaxScore ??
+    (body.practiceDetails !== null && typeof body.practiceDetails === "object" && !Array.isArray(body.practiceDetails)
+      ? (body.practiceDetails as Record<string, unknown>).translationMaxScore
+      : undefined);
+  if (rawTranslationMax !== null && rawTranslationMax !== undefined &&
+    (typeof rawTranslationMax !== "number" || !Number.isFinite(rawTranslationMax) || rawTranslationMax <= 0 || rawTranslationMax > 1000)) {
+    return "Invalid translation max score.";
+  }
+  const translationMax = typeof rawTranslationMax === "number"
+    ? rawTranslationMax
+    : defaultTranslationMaxScore(practiceType.key);
+
   for (const category of ENGLISH_CATEGORIES) {
     const value = body[category.key];
     if (ENGLISH_UNAVAILABLE_CATEGORY_MAP[practiceType.key].includes(category.key)) {
       if (value !== null && value !== undefined) return "Score category is unavailable for this practice type.";
       continue;
     }
+    const categoryMax = category.key === "translationScore"
+      ? translationMax
+      : getEnglishCategoryMaxScore(category.key, practiceType.key);
     if (value !== null && value !== undefined &&
-      (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > getEnglishCategoryMaxScore(category.key, practiceType.key))) {
+      (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > categoryMax)) {
       return "Invalid category score.";
     }
   }
 
+  const totalMax = ENGLISH_UNAVAILABLE_CATEGORY_MAP[practiceType.key].includes("translationScore")
+    ? practiceType.maxScore
+    : practiceType.maxScore - defaultTranslationMaxScore(practiceType.key) + translationMax;
   const totalScore = body.totalScore;
   if (totalScore !== null && totalScore !== undefined &&
-    (typeof totalScore !== "number" || !Number.isFinite(totalScore) || totalScore < 0 || totalScore > practiceType.maxScore)) {
+    (typeof totalScore !== "number" || !Number.isFinite(totalScore) || totalScore < 0 || totalScore > totalMax)) {
     return "Invalid total score.";
   }
 

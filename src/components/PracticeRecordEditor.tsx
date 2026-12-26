@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { authFetch } from "@/lib/auth-fetch";
 import {
+  defaultTranslationMaxScore,
+  effectiveTranslationMaxScore,
   ENGLISH_CATEGORIES,
   ENGLISH_PRACTICE_TYPES,
   ENGLISH_UNAVAILABLE_CATEGORY_MAP,
@@ -102,6 +104,14 @@ export default function PracticeRecordEditor({
       ? initialKind as string
       : PRACTICE_KINDS[subject][0].value,
   );
+  // 翻譯滿分逐筆可改：舊紀錄顯示其有效滿分（複習講義舊紀錄 24），
+  // 新紀錄依類型預填（複習講義 24、其他 8），儲存時明確寫入。
+  const [translationMax, setTranslationMax] = useState<number | "">(() =>
+    record && initialSubject === "english"
+      ? effectiveTranslationMaxScore(record)
+      : defaultTranslationMaxScore(PRACTICE_KINDS[initialSubject][0].value),
+  );
+  const [translationMaxTouched, setTranslationMaxTouched] = useState(false);
   const [corrected, setCorrected] = useState(record?.isCorrected ?? false);
   const [correctedAt, setCorrectedAt] = useState(record?.correctedAt ?? (record?.isCorrected ? getDateToday() : ""));
   const [saving, setSaving] = useState(false);
@@ -117,6 +127,7 @@ export default function PracticeRecordEditor({
   function changeSubject(next: PracticeSubject) {
     setSubject(next);
     setPracticeKind(PRACTICE_KINDS[next][0].value);
+    if (!translationMaxTouched) setTranslationMax(defaultTranslationMaxScore(PRACTICE_KINDS[next][0].value));
   }
 
   async function save(form: HTMLFormElement) {
@@ -138,7 +149,11 @@ export default function PracticeRecordEditor({
             blankCounts: scienceBlanks,
             errorClassCounts: scienceErrors,
           }
-        : null;
+        : subject === "english" &&
+            !(ENGLISH_UNAVAILABLE_CATEGORY_MAP[practiceKind]?.includes("translationScore") ?? false) &&
+            typeof translationMax === "number" && translationMax > 0
+          ? { translationMaxScore: translationMax }
+          : null;
     const payload: Record<string, unknown> = {
       subject,
       practiceKind,
@@ -243,7 +258,12 @@ export default function PracticeRecordEditor({
               <select
                 name="practiceKind"
                 value={practiceKind}
-                onChange={(event) => setPracticeKind(event.target.value)}
+                onChange={(event) => {
+                  setPracticeKind(event.target.value);
+                  if (subject === "english" && !translationMaxTouched) {
+                    setTranslationMax(defaultTranslationMaxScore(event.target.value));
+                  }
+                }}
                 className="border border-line px-3 py-2.5"
               >
                 {PRACTICE_KINDS[subject].map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
@@ -255,7 +275,12 @@ export default function PracticeRecordEditor({
                 name="totalScore"
                 type="number" inputMode="decimal"
                 min={0}
-                max={subject === "english" ? ENGLISH_PRACTICE_TYPES.find(({ key }) => key === practiceKind)?.maxScore ?? 80 : undefined}
+                max={subject === "english"
+                  ? (ENGLISH_PRACTICE_TYPES.find(({ key }) => key === practiceKind)?.maxScore ?? 80) -
+                    ((ENGLISH_UNAVAILABLE_CATEGORY_MAP[practiceKind]?.includes("translationScore") ?? false)
+                      ? 0
+                      : defaultTranslationMaxScore(practiceKind) - (typeof translationMax === "number" && translationMax > 0 ? translationMax : defaultTranslationMaxScore(practiceKind)))
+                  : undefined}
                 step="any"
                 defaultValue={record?.totalScore ?? ""}
                 className="border border-line px-3 py-2.5"
@@ -298,6 +323,43 @@ export default function PracticeRecordEditor({
             <div className="mobile-modal-grid mt-2 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
               {ENGLISH_CATEGORIES.map((category) => {
                 const unavailable = ENGLISH_UNAVAILABLE_CATEGORY_MAP[practiceKind]?.includes(category.key) ?? false;
+                if (category.key === "translationScore") {
+                  return (
+                  <div key={category.key} className="flex flex-col gap-1.5 text-sm text-muted">
+                    <span>翻譯（得分／滿分）</span>
+                    <div className="flex items-center gap-2">
+                      <input
+                        name={category.key}
+                        type="number" inputMode="decimal"
+                        min={0}
+                        max={typeof translationMax === "number" && translationMax > 0 ? translationMax : undefined}
+                        step="any"
+                        defaultValue={record?.translationScore ?? ""}
+                        disabled={unavailable}
+                        placeholder={unavailable ? "不適用" : "得分"}
+                        aria-label="翻譯得分"
+                        className="w-full min-w-0 border border-line px-2.5 py-2 disabled:bg-[#f3f4f6]"
+                      />
+                      <span aria-hidden="true">/</span>
+                      <input
+                        name="translationMaxScore"
+                        type="number" inputMode="decimal"
+                        min={0}
+                        step="any"
+                        value={unavailable ? "" : translationMax}
+                        onChange={(event) => {
+                          setTranslationMaxTouched(true);
+                          setTranslationMax(event.target.value === "" ? "" : Number(event.target.value));
+                        }}
+                        disabled={unavailable}
+                        placeholder={unavailable ? "不適用" : "滿分"}
+                        aria-label="翻譯滿分"
+                        className="w-full min-w-0 border border-line px-2.5 py-2 disabled:bg-[#f3f4f6]"
+                      />
+                    </div>
+                  </div>
+                  );
+                }
                 return (
                 <label key={category.key} className="flex flex-col gap-1.5 text-sm text-muted">
                   {category.label}（滿分 {getEnglishCategoryMaxScore(category.key, practiceKind)}）

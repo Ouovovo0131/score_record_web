@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireDataUser } from "@/lib/auth-server";
 import { prisma } from "@/lib/prisma";
-import { validateEnglishRecordInput, type EnglishRecordInput } from "@/lib/data";
+import { ENGLISH_PRACTICE_TYPES, storedTranslationMaxScore, validateEnglishRecordInput, type EnglishRecordInput } from "@/lib/data";
 import { readJsonObject } from "@/lib/learning-validation";
 
 function serialize(record: {
@@ -20,11 +20,26 @@ function serialize(record: {
   mixedScore: number | null;
   translationScore: number | null;
   notes: string;
+  correctedAt?: Date | null;
 }) {
   return {
     ...record,
     practiceDate: record.practiceDate.toISOString().slice(0, 10),
+    correctedAt: record.correctedAt ? record.correctedAt.toISOString().slice(0, 10) : null,
   };
+}
+
+function translationDetails(input: EnglishRecordInput) {
+  const max = storedTranslationMaxScore(
+    input.translationMaxScore !== null && input.translationMaxScore !== undefined
+      ? { translationMaxScore: input.translationMaxScore }
+      : input.practiceDetails,
+  );
+  return max !== null ? { translationMaxScore: max } : undefined;
+}
+
+function practiceKindLabel(input: EnglishRecordInput) {
+  return ENGLISH_PRACTICE_TYPES.find((type) => type.key === input.practiceType)?.label ?? input.practiceType;
 }
 
 export async function GET(request: NextRequest) {
@@ -63,6 +78,8 @@ export async function POST(request: NextRequest) {
       mixedScore: input.mixedScore ?? null,
       translationScore: input.translationScore ?? null,
       notes: input.notes ?? "",
+      practiceKind: practiceKindLabel(input),
+      practiceDetails: translationDetails(input),
     },
   });
 

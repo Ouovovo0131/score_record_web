@@ -93,6 +93,17 @@ export interface EnglishRecordDTO {
   mixedScore: number | null;
   translationScore: number | null;
   notes: string;
+  // 以下欄位由 /api/english-records 一併回傳（舊資料可能缺漏）
+  subject?: string;
+  practiceKind?: string | null;
+  chapter?: string | null;
+  durationMinutes?: number | null;
+  isTimed?: boolean | null;
+  isCompleted?: boolean | null;
+  remainingQuestions?: number | null;
+  isCorrected?: boolean | null;
+  correctedAt?: string | null;
+  practiceDetails?: unknown;
 }
 
 export interface GoalDTO {

@@ -7,7 +7,7 @@ import RequireAuth from "@/components/RequireAuth";
 import { MultiTrendChart, TrendChart, type MultiSeries, type TrendPoint } from "@/components/TrendChart";
 import { useAuth } from "@/context/AuthContext";
 import { authFetch } from "@/lib/auth-fetch";
-import { ENGLISH_PRACTICE_TYPES, formatScore } from "@/lib/data";
+import { englishRecordMaxScore, ENGLISH_PRACTICE_TYPES, formatScore } from "@/lib/data";
 import { filterPracticeRecords, type PracticePeriod } from "@/lib/practice";
 import type { PracticeSubject } from "@/lib/practice-record-validation";
 
@@ -32,7 +32,8 @@ function isSubject(value: string | null): value is Subject {
 
 function recordTypeLabel(record: PracticeRecord): string {
   if (record.subject === "english") {
-    return ENGLISH_PRACTICE_TYPES.find((item) => item.key === record.practiceType)?.label ?? record.practiceType;
+    return ENGLISH_PRACTICE_TYPES.find((item) => item.key === record.practiceType)?.label
+      ?? (record.practiceKind === "好好學" ? "複習講義" : record.practiceKind ?? record.practiceType);
   }
   return record.practiceKind ?? record.practiceType;
 }
@@ -51,7 +52,7 @@ function chartSeries(records: PracticeRecord[], subject: ChartSubject): { points
     .sort((a, b) => a.practiceDate.localeCompare(b.practiceDate));
   if (subject === "english") {
     const points = sorted.flatMap((record) => {
-      const max = ENGLISH_PRACTICE_TYPES.find((item) => item.key === record.practiceType)?.maxScore ?? 0;
+      const max = englishRecordMaxScore(record);
       if (record.totalScore === null || max <= 0) return [];
       return [{ date: record.practiceDate, value: (record.totalScore / max) * 100, name: record.practiceName || recordTypeLabel(record) }];
     });
@@ -434,6 +435,10 @@ function PracticeContent() {
                     onRecordsChanged={onRecordsChanged}
                     recordsRevision={revision}
                     onDeleteRecord={(id, name) => void deleteRecordById(id, name, "英文")}
+                    onEditRecord={(id) => {
+                      const record = allRecords.find((item) => item.id === id);
+                      if (record) { setEditorRecord(record); setShowEditor(true); }
+                    }}
                   />
                 ) : visible.length === 0 ? (
                   <p className="score-empty-state">此範圍沒有練習紀錄。</p>
